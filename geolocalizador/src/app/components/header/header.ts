@@ -1,6 +1,7 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
+import { AuthService } from '../../services/auth';
 
 @Component({
   selector: 'app-header',
@@ -9,33 +10,20 @@ import { Router } from '@angular/router';
   templateUrl: './header.html',
   styleUrl: './header.css',
 })
-export class HeaderComponent implements OnInit {
+export class HeaderComponent {
   private router = inject(Router);
+  private authService = inject(AuthService);
 
-  usuario: any = null;
+  readonly usuarioSesion = this.authService.usuario;
   isDropdownOpen: boolean = false;
-
-  ngOnInit(): void {
-    // Recupera la información guardada en el localStorage al iniciar sesión
-    const usuarioStorage = localStorage.getItem('usuario');
-    if (usuarioStorage) {
-      try {
-        this.usuario = JSON.parse(usuarioStorage);
-      } catch (error) {
-        console.error('Error al obtener datos del usuario:', error);
-      }
-    }
-  }
 
   // Alterna el menú desplegable del perfil
   toggleDropdown(): void {
     this.isDropdownOpen = !this.isDropdownOpen;
   }
 
-  // Cierra sesión limpiando el localStorage y redirigiendo al login
   cerrarSesion(): void {
-    localStorage.removeItem('token');
-    localStorage.removeItem('usuario');
+    this.authService.logout();
     this.router.navigate(['/login']);
   }
 }

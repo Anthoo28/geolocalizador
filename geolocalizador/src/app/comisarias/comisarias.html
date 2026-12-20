@@ -1,0 +1,64 @@
+<div class="flex h-screen bg-gray-100 overflow-hidden">
+  <app-sidebar></app-sidebar>
+
+  <main class="flex-1 bg-gray-100 overflow-y-auto flex flex-col">
+    <header class="bg-white shadow-sm px-8 py-5">
+      <h1 class="text-3xl font-bold text-gray-800">Comisarías</h1>
+      <p class="mt-1 text-gray-500">Comisarías registradas y su sector</p>
+    </header>
+
+    <section class="p-8">
+      <div class="bg-white rounded-lg shadow-sm p-4 mb-6 flex flex-col sm:flex-row gap-3">
+        <input
+          #buscador
+          type="search"
+          aria-label="Buscar comisaría"
+          placeholder="Buscar por nombre"
+          (input)="busqueda.set(buscador.value)"
+          class="flex-1 border border-gray-300 rounded-lg py-3 px-4 text-sm text-gray-700 outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+        <select
+          #selector
+          aria-label="Filtrar por sector"
+          (change)="sectorId.set(selector.value)"
+          class="border border-gray-300 rounded-lg py-3 px-4 text-sm text-gray-700 bg-white outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+          <option value="">Todos los sectores</option>
+          @for (sector of sectores(); track sector._id) {
+            <option [value]="sector._id">{{ sector.nombre }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="bg-white rounded-lg shadow-sm overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-gray-50 border-b border-gray-200">
+            <tr>
+              <th class="px-6 py-4 font-semibold text-gray-600">Comisaría</th>
+              <th class="px-6 py-4 font-semibold text-gray-600">Sector</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-200">
+            @if (cargando()) {
+              <tr><td colspan="2" class="px-6 py-8 text-center text-gray-500">Cargando comisarías...</td></tr>
+            } @else if (error()) {
+              <tr>
+                <td colspan="2" class="px-6 py-8 text-center text-red-600">
+                  No se pudieron cargar las comisarías.
+                  <button type="button" (click)="cargar()" class="ml-2 font-semibold underline cursor-pointer">Reintentar</button>
+                </td>
+              </tr>
+            } @else {
+              @for (comisaria of comisariasFiltradas(); track comisaria._id) {
+                <tr class="hover:bg-gray-50 transition">
+                  <td class="px-6 py-4 font-semibold text-gray-800">{{ comisaria.nombre }}</td>
+                  <td class="px-6 py-4 text-gray-600">{{ comisaria.sector?.nombre || 'Sin sector' }}</td>
+                </tr>
+              } @empty {
+                <tr><td colspan="2" class="px-6 py-8 text-center text-gray-500">No se encontraron comisarías.</td></tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>

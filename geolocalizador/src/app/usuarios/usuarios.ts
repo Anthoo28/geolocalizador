@@ -1,80 +1,212 @@
-import { Component, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { Component, afterNextRender, computed, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ApiService } from '../api.service';
+import { PERMISOS_CONFIGURABLES, Permiso } from '../models/permiso';
+import { ETIQUETAS_ROL, Rol } from '../models/rol';
+import { AuthService } from '../services/auth';
 import { SidebarComponent } from '../sidebar/sidebar';
+
+export interface UsuarioSistema {
+  _id: string;
+  nombre: string;
+  apellido: string;
+  email: string;
+  rol: Rol;
+  estado: boolean;
+}
 
 @Component({
   selector: 'app-usuarios',
-  standalone: true,
-  imports: [CommonModule, FormsModule, SidebarComponent],
+  imports: [ReactiveFormsModule, SidebarComponent],
   templateUrl: './usuarios.html',
   styleUrl: './usuarios.css',
 })
-export class UsuariosComponent implements OnInit {
+export class UsuariosComponent {
+  private apiService = inject(ApiService);
+  private authService = inject(AuthService);
+  private fb = inject(FormBuilder);
 
-  // Pestaña principal activa ('usuarios' o 'roles')
-  pestanaPrincipal: 'usuarios' | 'roles' = 'usuarios';
+  readonly etiquetasRol = ETIQUETAS_ROL;
+  readonly roles = Object.keys(ETIQUETAS_ROL) as Rol[];
+  readonly permisosConfigurables = PERMISOS_CONFIGURABLES;
+  // Permisos marcados por rol; null mientras no se hayan cargado
+  readonly permisosPorRol = signal<Record<Rol, Permiso[]> | null>(null);
 
-  // Sub-pestaña para la sección de roles ('roles' o 'permisos')
-  pestanaRoles: 'roles' | 'permisos' = 'roles';
+  readonly pestana = signal<'usuarios' | 'roles'>('usuarios');
+  readonly usuarios = signal<UsuarioSistema[]>([]);
+  readonly cargando = signal(true);
+  readonly errorCarga = signal('');
+  readonly aviso = signal<{ texto: string; error: boolean } | null>(null);
 
-  // Búsqueda de usuarios
-  filtroBusqueda: string = '';
+  readonly busqueda = signal('');
+  readonly filtroRol = signal('');
+  readonly filtroEstado = signal('');
 
-  // Lista de usuarios simulada
-  usuarios = [
-    { nombre: 'Juan Pérez', correo: 'juan.perez@munica.gob.pe', rol: 'Operador', estado: 'Activo' },
-    { nombre: 'María López', correo: 'maria.lopez@munica.gob.pe', rol: 'Operador', estado: 'Activo' },
-    { nombre: 'Carlos Ramírez', correo: 'carlos.ramirez@munica.gob.pe', rol: 'Administrador', estado: 'Activo' },
-    { nombre: 'Ana Morales', correo: 'ana.morales@munica.gob.pe', rol: 'Consultor', estado: 'Inactivo' }
-  ];
+  readonly usuariosFiltrados = computed(() => {
+    const termino = this.busqueda().toLowerCase().trim();
+    const rol = this.filtroRol();
+    const estado = this.filtroEstado();
+    return this.usuarios().filter(
+      (u) =>
+        `${u.nombre} ${u.apellido} ${u.email}`.toLowerCase().includes(termino) &&
+        (!rol || u.rol === rol) &&
+        (!estado || u.estado === (estado === 'activo')),
+    );
+  });
 
-  // Lista de roles para la sección de Roles y Permisos
-  roles = [
-    { nombre: 'Administrador', tipo: 'Sistema', seleccionado: false },
-    { nombre: 'Operador', tipo: 'Sistema', seleccionado: true },
-    { nombre: 'Consultor', tipo: 'Sistema', seleccionado: false },
-    { nombre: 'Ciudadano', tipo: 'Consulta pública', seleccionado: false }
-  ];
+  // null = cerrado, 'nuevo' = alta, usuario = edición
+  readonly enFormulario = signal<UsuarioSistema | 'nuevo' | null>(null);
+  readonly porConfirmar = signal<UsuarioSistema | null>(null);
+  readonly guardando = signal(false);
+  readonly errorFormulario = signal('');
 
-  rolSeleccionado = this.roles[1]; // Por defecto 'Operador'
+  readonly form = this.fb.nonNullable.group({
+    nombre: ['', Validators.required],
+    apellido: ['', Validators.required],
+    email: ['', [Validators.required, Validators.email]],
+    password: [''],
+    rol: ['OPERADOR' as Rol, Validators.required],
+  });
 
-  // Permisos asociados al rol seleccionado
-  permisosIncidencias = [
-    { nombre: 'Registrar incidencia', activo: true },
-    { nombre: 'Editar incidencia', activo: true },
-    { nombre: 'Eliminar incidencia', activo: false },
-    { nombre: 'Ver todas las incidencias', activo: true },
-    { nombre: 'Asignar incidencias', activo: true }
-  ];
-
-  permisosReportes = [
-    { nombre: 'Generar reportes', activo: true },
-    { nombre: 'Exportar reportes', activo: true }
-  ];
-
-  constructor() {}
-
-  ngOnInit(): void {}
-
-  seleccionarRol(rol: any): void {
-    this.rolSeleccionado = rol;
+  constructor() {
+    afterNextRender(() => this.cargar());
   }
 
-  // >>> FUNCIÓN REQUERIDA POR EL HTML <<<
-  rolSelectedEqual(rol: any): boolean {
-    return this.rolSeleccionado?.nombre === rol.nombre;
-  }
-
-  guardarCambiosRoles(): void {
-    console.log('Guardando permisos para el rol:', this.rolSeleccionado.nombre, {
-      incidencias: this.permisosIncidencias,
-      reportes: this.permisosReportes
+  cargar(): void {
+    this.cargando.set(true);
+    this.errorCarga.set('');
+    this.apiService.obtenerUsuarios().subscribe({
+      next: (res) => {
+        this.usuarios.set(res.data);
+        this.cargando.set(false);
+      },
+      error: (err) => {
+        this.errorCarga.set(this.mensajeDe(err, 'No se pudieron cargar los usuarios.'));
+        this.cargando.set(false);
+      },
     });
-    alert('¡Cambios de roles y permisos guardados exitosamente!');
   }
 
-  nuevoUsuario(): void {
-    console.log('Abriendo modal para crear nuevo usuario...');
+  abrirPermisos(): void {
+    this.pestana.set('roles');
+    this.apiService.obtenerRoles().subscribe({
+      next: (res) => {
+        const roles = res.data as { nombre: Rol; permisos: Permiso[] }[];
+        this.permisosPorRol.set(
+          Object.fromEntries(roles.map((r) => [r.nombre, r.permisos])) as Record<Rol, Permiso[]>,
+        );
+      },
+      error: (err) =>
+        this.aviso.set({ texto: this.mensajeDe(err, 'No se pudieron cargar los permisos.'), error: true }),
+    });
+  }
+
+  alternarPermiso(rol: Rol, permiso: Permiso): void {
+    this.permisosPorRol.update((actual) => {
+      if (!actual) return actual;
+      const permisos = actual[rol].includes(permiso)
+        ? actual[rol].filter((p) => p !== permiso)
+        : [...actual[rol], permiso];
+      return { ...actual, [rol]: permisos };
+    });
+  }
+
+  guardarPermisos(rol: Rol): void {
+    const permisos = this.permisosPorRol()?.[rol].filter((p) => p !== 'usuarios.gestionar');
+    if (!permisos || this.guardando()) return;
+
+    this.guardando.set(true);
+    this.apiService.actualizarPermisos(rol, permisos).subscribe({
+      next: (res) => {
+        this.guardando.set(false);
+        this.aviso.set({ texto: `${ETIQUETAS_ROL[rol]}: ${res.mensaje}`, error: false });
+        // Si cambió su propio rol, el menú se actualiza en el momento
+        if (rol === this.authService.usuario()?.rol) this.authService.refrescarPerfil().subscribe();
+      },
+      error: (err) => {
+        this.guardando.set(false);
+        this.aviso.set({ texto: this.mensajeDe(err, 'No se pudieron guardar los permisos.'), error: true });
+      },
+    });
+  }
+
+  esPropio(u: UsuarioSistema): boolean {
+    return u._id === this.authService.usuario()?.id;
+  }
+
+  abrirFormulario(destino: UsuarioSistema | 'nuevo'): void {
+    const esNuevo = destino === 'nuevo';
+    this.form.reset(
+      esNuevo
+        ? {}
+        : { nombre: destino.nombre, apellido: destino.apellido, email: destino.email, rol: destino.rol },
+    );
+
+    // Al editar, la contraseña vacía significa "no cambiarla"
+    const { password, rol } = this.form.controls;
+    password.setValidators(
+      esNuevo ? [Validators.required, Validators.minLength(8)] : [Validators.minLength(8)],
+    );
+    password.updateValueAndValidity();
+
+    if (!esNuevo && this.esPropio(destino)) rol.disable();
+    else rol.enable();
+
+    this.errorFormulario.set('');
+    this.enFormulario.set(destino);
+  }
+
+  guardar(): void {
+    const destino = this.enFormulario();
+    if (!destino || this.guardando()) return;
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return;
+    }
+
+    const { password, ...datos } = this.form.getRawValue();
+    const cuerpo = password ? { ...datos, password } : datos;
+    const peticion =
+      destino === 'nuevo'
+        ? this.apiService.crearUsuario(cuerpo)
+        : this.apiService.actualizarUsuario(destino._id, cuerpo);
+
+    this.guardando.set(true);
+    this.errorFormulario.set('');
+    peticion.subscribe({
+      next: (res) => {
+        this.guardando.set(false);
+        this.enFormulario.set(null);
+        this.aviso.set({ texto: res.mensaje, error: false });
+        this.cargar();
+      },
+      error: (err) => {
+        this.guardando.set(false);
+        this.errorFormulario.set(this.mensajeDe(err, 'No se pudo guardar el usuario.'));
+      },
+    });
+  }
+
+  cambiarEstado(u: UsuarioSistema): void {
+    if (this.guardando()) return;
+    this.guardando.set(true);
+    this.apiService.cambiarEstadoUsuario(u._id, !u.estado).subscribe({
+      next: (res) => {
+        this.usuarios.update((lista) => lista.map((x) => (x._id === u._id ? res.data : x)));
+        this.finalizarCambio(res.mensaje, false);
+      },
+      error: (err) => this.finalizarCambio(this.mensajeDe(err, 'No se pudo cambiar el estado.'), true),
+    });
+  }
+
+  private finalizarCambio(texto: string, error: boolean): void {
+    this.guardando.set(false);
+    this.porConfirmar.set(null);
+    this.aviso.set({ texto, error });
+  }
+
+  private mensajeDe(err: HttpErrorResponse, porDefecto: string): string {
+    return err.error?.mensaje || porDefecto;
   }
 }

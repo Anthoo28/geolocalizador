@@ -7,15 +7,46 @@
   <!-- ÁREA DE CONTENIDO PRINCIPAL -->
   <main class="flex-1 overflow-y-auto">
     
-    <div class="p-8 text-slate-800">
+    <div class="p-4 sm:p-8 text-slate-800">
       
 <app-header></app-header>
+      <!-- FILTROS -->
+      <section class="bg-white rounded-xl border border-slate-100 shadow-sm p-4 mb-6 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-3 items-end text-xs text-slate-500">
+        <label>Tipo
+          <select [(ngModel)]="filtros.tipoDelito" (ngModelChange)="cargarMetricas()" class="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 bg-white">
+            <option value="">Todos</option>
+            @for (t of tiposDelito; track t.valor) { <option [value]="t.valor">{{ t.etiqueta }}</option> }
+          </select>
+        </label>
+        <label>Estado
+          <select [(ngModel)]="filtros.estado" (ngModelChange)="cargarMetricas()" class="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 bg-white">
+            <option value="">Todos</option>
+            @for (e of estados; track e.valor) { <option [value]="e.valor">{{ e.etiqueta }}</option> }
+          </select>
+        </label>
+        <label>Zona
+          <select [(ngModel)]="filtros.sector" (ngModelChange)="cargarMetricas()" class="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 bg-white">
+            <option value="">Todas</option>
+            @for (s of sectores; track s._id) { <option [value]="s._id">{{ s.nombre }}</option> }
+          </select>
+        </label>
+        <label>Desde <input type="date" [(ngModel)]="filtros.desde" (ngModelChange)="cargarMetricas()" class="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 bg-white"></label>
+        <label>Hasta <input type="date" [(ngModel)]="filtros.hasta" (ngModelChange)="cargarMetricas()" class="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 bg-white"></label>
+        <button type="button" (click)="limpiarFiltros()" class="py-2 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-sm font-medium text-slate-700 cursor-pointer">Limpiar filtros</button>
+      </section>
+
+      @if (mensajeError) {
+        <p role="alert" class="mb-6 px-4 py-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+          {{ mensajeError }} <button type="button" (click)="cargarMetricas()" class="ml-2 font-semibold underline cursor-pointer">Reintentar</button>
+        </p>
+      }
+
       <!-- TARJETAS KPIS PRINCIPALES (Conectadas a metricas.kpis) -->
       <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
         <div class="p-6 bg-white rounded-xl border border-slate-100 shadow-sm">
           <p class="text-sm text-slate-500 mb-2">Incidencias Registradas</p>
           <div class="flex items-end justify-between">
-            <h2 class="text-3xl font-bold text-slate-800">{{ metricas?.kpis?.registradas ?? 0 }}</h2>
+            <h2 class="text-3xl font-bold text-slate-800">{{ metricas?.kpis?.registradas ?? '—' }}</h2>
             <span class="text-xs font-medium text-emerald-600 flex items-center gap-1">
               <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 10l7-7m0 0l7 7m-7-7v18"></path></svg>
               Actualizado
@@ -26,7 +57,7 @@
         <div class="p-6 bg-white rounded-xl border border-slate-100 shadow-sm">
           <p class="text-sm text-slate-500 mb-2">En atención</p>
           <div class="flex items-end justify-between">
-            <h2 class="text-3xl font-bold text-slate-800">{{ metricas?.kpis?.enAtencion ?? 0 }}</h2>
+            <h2 class="text-3xl font-bold text-slate-800">{{ metricas?.kpis?.enAtencion ?? '—' }}</h2>
             <span class="text-xs font-medium text-slate-500">
               En curso
             </span>
@@ -36,7 +67,7 @@
         <div class="p-6 bg-white rounded-xl border border-slate-100 shadow-sm">
           <p class="text-sm text-slate-500 mb-2">Atendidas</p>
           <div class="flex items-end justify-between">
-            <h2 class="text-3xl font-bold text-slate-800">{{ metricas?.kpis?.atendidas ?? 0 }}</h2>
+            <h2 class="text-3xl font-bold text-slate-800">{{ metricas?.kpis?.atendidas ?? '—' }}</h2>
             <span class="text-xs font-medium text-emerald-600 flex items-center gap-1">
               Completadas
             </span>
@@ -46,7 +77,7 @@
         <div class="p-6 bg-white rounded-xl border border-slate-100 shadow-sm">
           <p class="text-sm text-slate-500 mb-2">Cerradas</p>
           <div class="flex items-end justify-between">
-            <h2 class="text-3xl font-bold text-slate-800">{{ metricas?.kpis?.cerradas ?? 0 }}</h2>
+            <h2 class="text-3xl font-bold text-slate-800">{{ metricas?.kpis?.cerradas ?? '—' }}</h2>
             <span class="text-xs font-medium text-emerald-600 flex items-center gap-1">
               Finalizadas
             </span>
@@ -75,8 +106,8 @@
                 @for (tipo of metricas.graficos.porTipo; track tipo._id) {
                   <div class="flex items-center justify-between text-xs">
                     <div class="flex items-center gap-2">
-                      <span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
-                      <span class="text-slate-600">{{ tipo._id }}</span>
+                      <span class="w-2.5 h-2.5 rounded-full" [style.background-color]="getColorByType(tipo._id)"></span>
+                      <span class="text-slate-600">{{ etiquetaTipo(tipo._id) }}</span>
                     </div>
                     <span class="font-medium text-slate-800">{{ tipo.total }}</span>
                   </div>

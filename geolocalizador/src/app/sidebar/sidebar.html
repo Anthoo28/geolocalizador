@@ -1,4 +1,14 @@
-<aside class="w-64 h-screen bg-[#0B1221] text-gray-400 flex flex-col font-sans justify-between border-r border-slate-800/40">
+<!-- BARRA SUPERIOR (solo pantallas pequeñas) -->
+<div class="lg:hidden h-14 bg-[#0B1221] text-white flex items-center gap-3 px-4">
+  <button type="button" (click)="abierto.set(true)" [attr.aria-expanded]="abierto()" aria-label="Abrir menú" class="p-2 -ml-2 cursor-pointer">
+    <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16" /></svg>
+  </button>
+  <span class="text-[15px] font-semibold">Seguridad Ica</span>
+</div>
+
+<div *ngIf="abierto()" (click)="abierto.set(false)" class="lg:hidden fixed inset-0 z-[1900] bg-slate-900/60"></div>
+
+<aside [class.max-lg:invisible]="!abierto()" [class.max-lg:-translate-x-full]="!abierto()" class="max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-[2000] max-lg:transition-transform w-64 h-screen bg-[#0B1221] text-gray-400 flex flex-col font-sans justify-between border-r border-slate-800/40">
   
   <!-- CONTENEDOR SUPERIOR (Logo + Navegación) -->
   <div class="flex-1 overflow-y-auto">
@@ -18,15 +28,10 @@
     <!-- Navegación -->
     <nav class="px-3 py-2">
       <ul class="flex flex-col space-y-1">
-        <ng-container *ngFor="let item of menuItems; let i = index">
+        <ng-container *ngFor="let item of menuItems()">
           
-          <!-- Línea divisoria justo antes de "Usuarios" (ítem con índice 4) -->
-          <li *ngIf="i === 8" class="my-3 px-3">
-            <div class="border-t border-slate-800/80"></div>
-          </li>
-
           <li>
-            <a [routerLink]="item.route" 
+            <a [routerLink]="item.route" (click)="abierto.set(false)"
                routerLinkActive="bg-[#1C263A] text-white shadow-sm font-medium"
                [routerLinkActiveOptions]="{exact: false}"
                class="flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-medium hover:bg-[#151D2C] hover:text-gray-200 transition-all duration-200 cursor-pointer">
@@ -44,4 +49,9 @@
     </nav>
   </div>
 
+  <!-- SESIÓN -->
+  <div class="p-4 border-t border-slate-800/80 text-sm">
+    <p class="px-2 text-gray-200 font-medium truncate">{{ usuario()?.nombre }} {{ usuario()?.apellido }}</p>
+    <button type="button" (click)="cerrarSesion()" class="mt-2 w-full text-left px-2 py-2 rounded-lg hover:bg-[#151D2C] hover:text-gray-200 cursor-pointer">Cerrar sesión</button>
+  </div>
 </aside>

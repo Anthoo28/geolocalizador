@@ -4,7 +4,13 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink, Router } from '@angular/router';
 import { isPlatformBrowser } from '@angular/common';
 import { ApiService } from '../api.service';
+import { TIPOS_DELITO } from '../models/tipo-delito';
+import { ESTADOS } from '../models/estado';
 import { HeaderComponent } from '../components/header/header';
+
+const TIPOS_EVIDENCIA = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+const MAXIMO_EVIDENCIAS = 5;
+const MAXIMO_BYTES = 5 * 1024 * 1024;
 
 @Component({
   selector: 'app-nueva-incidencia',
@@ -22,7 +28,6 @@ export class NuevaIncidenciaComponent {
   private readonly RADIO_MAXIMO_KM = 1.3;
 
   incidencia = {
-    tipo: 'Robo',
     titulo: '',
     tipoDelito: 'ROBO',
     descripcion: '',
@@ -32,10 +37,17 @@ export class NuevaIncidenciaComponent {
     referencia: '',
     sector: '',      // ID del sector seleccionado
     comisaria: '',   // ID de la comisaría seleccionada
-    latitud: -14.0678,
-    longitud: -75.7286
+    estado: 'REGISTRADA',
+    // Sin valor hasta que se elige un punto en el mapa
+    latitud: null as number | null,
+    longitud: null as number | null
   };
 
+  readonly tiposDelito = TIPOS_DELITO;
+  readonly estados = ESTADOS;
+  readonly tiposEvidencia = TIPOS_EVIDENCIA.join(',');
+  evidencias: File[] = [];
+  guardando = false;
   sectores: any[] = [];
   comisarias: any[] = [];
 
@@ -173,7 +185,7 @@ export class NuevaIncidenciaComponent {
         maxBoundsViscosity: 1.0,
         minZoom: 14,
         maxZoom: 18
-      }).setView([this.incidencia.latitud, this.incidencia.longitud], 15.5);
+      }).setView(this.CENTRO_ICA, 15.5);
 
       this.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
@@ -206,30 +218,9 @@ export class NuevaIncidenciaComponent {
         interactive: false
       }).addTo(this.map);
 
-      // Marcador
-      this.marker = this.L.marker([this.incidencia.latitud, this.incidencia.longitud], {
-        draggable: true
-      }).addTo(this.map);
-
-      // Control de arrastre del marcador
-      this.marker.on('dragend', (event: any) => {
-        const position = event.target.getLatLng();
-        if (this.estaDentroDelRango(position.lat, position.lng)) {
-          this.actualizarCoordenadas(position.lat, position.lng);
-        } else {
-          this.showToast('Solo se pueden registrar incidencias dentro del Cercado de Ica.', 'error');
-          this.marker.setLatLng([this.incidencia.latitud, this.incidencia.longitud]);
-        }
-      });
-
-      // Control de clic en el mapa
       this.map.on('click', (event: any) => {
-        const lat = event.latlng.lat;
-        const lng = event.latlng.lng;
-
-        if (this.estaDentroDelRango(lat, lng)) {
-          this.marker.setLatLng([lat, lng]);
-          this.actualizarCoordenadas(lat, lng);
+        if (this.estaDentroDelRango(event.latlng.lat, event.latlng.lng)) {
+          this.fijarUbicacion(event.latlng.lat, event.latlng.lng);
         } else {
           this.showToast('Ubicación fuera del área de cobertura. Seleccione un punto dentro del círculo.', 'error');
         }
@@ -237,6 +228,25 @@ export class NuevaIncidenciaComponent {
 
       this.map.invalidateSize();
     }, 150);
+  }
+
+  // Coloca el marcador (o lo mueve) y toma sus coordenadas
+  private fijarUbicacion(lat: number, lng: number): void {
+    if (!this.marker) {
+      this.marker = this.L.marker([lat, lng], { draggable: true }).addTo(this.map);
+      this.marker.on('dragend', () => {
+        const posicion = this.marker.getLatLng();
+        if (this.estaDentroDelRango(posicion.lat, posicion.lng)) {
+          this.actualizarCoordenadas(posicion.lat, posicion.lng);
+        } else {
+          this.showToast('Solo se pueden registrar incidencias dentro del Cercado de Ica.', 'error');
+          this.marker.setLatLng([this.incidencia.latitud, this.incidencia.longitud]);
+        }
+      });
+    } else {
+      this.marker.setLatLng([lat, lng]);
+    }
+    this.actualizarCoordenadas(lat, lng);
   }
 
   private actualizarCoordenadas(lat: number, lng: number): void {
@@ -263,9 +273,8 @@ export class NuevaIncidenciaComponent {
             if (this.estaDentroDelRango(lat, lon)) {
               if (this.map) {
                 this.map.setView([lat, lon], 17);
-                this.marker.setLatLng([lat, lon]);
+                this.fijarUbicacion(lat, lon);
               }
-              this.actualizarCoordenadas(lat, lon);
               this.incidencia.direccion = data[0].display_name;
             } else {
               this.showToast('La dirección encontrada está fuera de la jurisdicción permitida (Cercado de Ica).', 'error');
@@ -281,25 +290,70 @@ export class NuevaIncidenciaComponent {
       });
   }
 
+  agregarEvidencias(input: HTMLInputElement): void {
+    const archivos = Array.from(input.files ?? []);
+    input.value = ''; // Permite volver a elegir el mismo archivo
+
+    if (archivos.some((a) => !TIPOS_EVIDENCIA.includes(a.type))) {
+      this.showToast('Las evidencias deben ser imágenes (JPG, PNG, WEBP) o PDF.', 'error');
+      return;
+    }
+    if (archivos.some((a) => a.size > MAXIMO_BYTES)) {
+      this.showToast('Cada evidencia puede pesar como máximo 5 MB.', 'error');
+      return;
+    }
+    if (this.evidencias.length + archivos.length > MAXIMO_EVIDENCIAS) {
+      this.showToast(`Puedes adjuntar como máximo ${MAXIMO_EVIDENCIAS} evidencias.`, 'error');
+      return;
+    }
+    this.evidencias.push(...archivos);
+  }
+
+  quitarEvidencia(indice: number): void {
+    this.evidencias.splice(indice, 1);
+  }
+
+  private errorDeValidacion(): string | null {
+    const { titulo, descripcion, fechaHora, sector, comisaria, latitud, longitud } = this.incidencia;
+    const faltantes = [
+      !titulo.trim() && 'título',
+      !descripcion.trim() && 'descripción',
+      !fechaHora && 'fecha y hora',
+      !sector && 'sector',
+      !comisaria && 'comisaría',
+    ].filter(Boolean);
+
+    if (faltantes.length) return `Completa los campos obligatorios: ${faltantes.join(', ')}.`;
+    if (new Date(fechaHora) > new Date()) return 'La fecha y hora del incidente no pueden ser futuras.';
+    if (latitud === null || longitud === null) return 'Selecciona la ubicación en el mapa.';
+    return null;
+  }
+
   guardarIncidencia(): void {
-    if (!this.estaDentroDelRango(this.incidencia.latitud, this.incidencia.longitud)) {
-      this.showToast('No se puede guardar. La ubicación seleccionada está fuera del rango permitido.', 'error');
+    if (this.guardando) return;
+
+    const error = this.errorDeValidacion();
+    if (error) {
+      this.showToast(error, 'error');
       return;
     }
 
-    console.log('Enviando incidencia al backend...', this.incidencia);
-    
-    this.apiService.registrarIncidencia(this.incidencia).subscribe({
-      next: (response: any) => {
-        console.log('Incidencia registrada con éxito:', response);
+    const datos = new FormData();
+    const campos = { ...this.incidencia, fechaHora: new Date(this.incidencia.fechaHora).toISOString() };
+    Object.entries(campos).forEach(([campo, valor]) => datos.append(campo, String(valor)));
+    this.evidencias.forEach((archivo) => datos.append('evidencias', archivo));
+
+    // Se mantiene en true tras el éxito para que otro clic no genere una segunda incidencia
+    this.guardando = true;
+    this.apiService.registrarIncidencia(datos).subscribe({
+      next: () => {
         this.showToast('¡Incidencia registrada correctamente!', 'success', 2000);
-        setTimeout(() => {
-          this.router.navigate(['/incidencias']);
-        }, 1200);
+        setTimeout(() => this.router.navigate(['/incidencias']), 1200);
       },
-      error: (error: any) => {
-        console.error('Error al registrar la incidencia:', error);
-        this.showToast('Ocurrió un error al registrar la incidencia. Verifica los datos.', 'error');
+      error: (err: any) => {
+        // Los datos ingresados se conservan para poder reintentar
+        this.guardando = false;
+        this.showToast(err.error?.mensaje || 'No se pudo registrar la incidencia. Tus datos se conservan; inténtalo nuevamente.', 'error');
       }
     });
   }

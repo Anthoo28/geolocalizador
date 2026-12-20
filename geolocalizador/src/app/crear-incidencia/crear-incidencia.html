@@ -62,7 +62,7 @@
       (click)="tabActiva = 'evidencias'"
       [class]="tabActiva === 'evidencias' ? 'border-indigo-600 text-indigo-600 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-700'"
       class="pb-3 border-b-2 text-sm transition cursor-pointer">
-      Evidencias y observaciones
+      Evidencias {{ evidencias.length ? '(' + evidencias.length + ')' : '' }}
     </button>
   </div>
 
@@ -75,11 +75,8 @@
       <!-- Tipo de incidencia -->
       <div class="space-y-1.5">
         <label class="block text-xs font-semibold text-gray-700">Tipo de incidencia *</label>
-        <select [(ngModel)]="incidencia.tipo" class="w-full bg-white border border-gray-300 rounded-xl px-4 py-2.5 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-          <option>Robo</option>
-          <option>Asalto</option>
-          <option>Emergencia médica</option>
-          <option>Disturbio</option>
+        <select [(ngModel)]="incidencia.tipoDelito" class="w-full bg-white border border-gray-300 rounded-xl px-4 py-2.5 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <option *ngFor="let t of tiposDelito" [value]="t.valor">{{ t.etiqueta }}</option>
         </select>
       </div>
 
@@ -101,6 +98,14 @@
         <input type="datetime-local" [(ngModel)]="incidencia.fechaHora" class="w-full bg-white border border-gray-300 rounded-xl px-4 py-2.5 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
       </div>
 
+      <!-- Estado -->
+      <div class="space-y-1.5">
+        <label class="block text-xs font-semibold text-gray-700">Estado *</label>
+        <select [(ngModel)]="incidencia.estado" class="w-full bg-white border border-gray-300 rounded-xl px-4 py-2.5 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <option *ngFor="let e of estados" [value]="e.valor">{{ e.etiqueta }}</option>
+        </select>
+      </div>
+
       <!-- Prioridad -->
       <div class="space-y-1.5">
         <label class="block text-xs font-semibold text-gray-700">Prioridad</label>
@@ -116,15 +121,21 @@
     <!-- Pestaña de Evidencias (Alternativa) -->
     <div class="lg:col-span-6 space-y-4" *ngIf="tabActiva === 'evidencias'">
       <div class="border-2 border-dashed border-gray-300 rounded-2xl p-8 text-center bg-gray-50">
-        <p class="text-xs text-gray-500 mb-2">Arrastra archivos o haz clic para subir evidencias fotográficas</p>
-        <input type="file" class="text-xs text-gray-500">
+        <label for="evidencias" class="block text-xs text-gray-600 mb-3">Opcional: hasta 5 archivos JPG, PNG, WEBP o PDF, de 5 MB como máximo cada uno</label>
+        <input #archivos id="evidencias" type="file" multiple [accept]="tiposEvidencia" (change)="agregarEvidencias(archivos)" class="max-w-full text-xs text-gray-500">
       </div>
+      <ul class="space-y-2">
+        <li *ngFor="let archivo of evidencias; let i = index" class="flex items-center justify-between gap-3 px-4 py-2 border border-gray-200 rounded-xl text-xs text-gray-700">
+          <span class="truncate">{{ archivo.name }}</span>
+          <button type="button" (click)="quitarEvidencia(i)" class="font-medium text-red-600 cursor-pointer">Quitar</button>
+        </li>
+      </ul>
     </div>
 
     <!-- ================= COLUMNA DERECHA: UBICACIÓN Y MAPA ================= -->
     <div class="lg:col-span-6 space-y-4 border-t lg:border-t-0 lg:border-l lg:pl-8 border-gray-200">
       
-      <h2 class="text-xs font-bold text-gray-800">Ubicación *</h2>
+      <h2 class="text-xs font-bold text-gray-800">Ubicación * <span class="font-normal text-gray-500">Haz clic en el mapa para marcar el punto</span></h2>
 
       <!-- Buscador de dirección actualizado -->
       <input #inputBuscador type="text" (keydown.enter)="$event.preventDefault(); buscarDireccion(inputBuscador.value)" placeholder="Buscar dirección (Presiona Enter)" class="w-full bg-white border border-gray-300 rounded-xl px-4 py-2.5 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
@@ -136,11 +147,11 @@
       <div class="grid grid-cols-2 gap-4">
         <div class="space-y-1">
           <label class="block text-[11px] font-medium text-gray-500">Latitud</label>
-          <input type="number" [(ngModel)]="incidencia.latitud" class="w-full bg-white border border-gray-300 rounded-xl px-3 py-2 text-xs text-gray-700">
+          <input type="number" [ngModel]="incidencia.latitud" readonly placeholder="Sin seleccionar" class="w-full bg-gray-50 border border-gray-300 rounded-xl px-3 py-2 text-xs text-gray-700">
         </div>
         <div class="space-y-1">
           <label class="block text-[11px] font-medium text-gray-500">Longitud</label>
-          <input type="number" [(ngModel)]="incidencia.longitud" class="w-full bg-white border border-gray-300 rounded-xl px-3 py-2 text-xs text-gray-700">
+          <input type="number" [ngModel]="incidencia.longitud" readonly placeholder="Sin seleccionar" class="w-full bg-gray-50 border border-gray-300 rounded-xl px-3 py-2 text-xs text-gray-700">
         </div>
       </div>
 
@@ -173,8 +184,8 @@
         <button routerLink="/incidencias" class="px-5 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-medium rounded-xl cursor-pointer">
           Cancelar
         </button>
-        <button (click)="guardarIncidencia()" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-xl shadow-sm cursor-pointer">
-          Guardar incidencia
+        <button (click)="guardarIncidencia()" [disabled]="guardando" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-medium rounded-xl shadow-sm cursor-pointer">
+          {{ guardando ? 'Guardando...' : 'Guardar incidencia' }}
         </button>
       </div>
 

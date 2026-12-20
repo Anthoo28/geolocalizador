@@ -4,22 +4,34 @@ import { SidebarComponent } from '../sidebar/sidebar';
 import { timeout } from 'rxjs/operators';
 import { DashboardService, DashboardMetricasResponse } from '../services/dashboard';
 import Chart from 'chart.js/auto';
+import { FormsModule } from '@angular/forms';
+import { ApiService } from '../api.service';
+import { Sector } from '../models/catalogo';
+import { ESTADOS } from '../models/estado';
+import { TIPOS_DELITO, etiquetaTipo } from '../models/tipo-delito';
 import { HeaderComponent } from '../components/header/header';
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, SidebarComponent, HeaderComponent],
+  imports: [CommonModule, FormsModule, SidebarComponent, HeaderComponent],
   templateUrl: './dashboard-principal.html',
   styleUrl: './dashboard-principal.css'
 })
 export class DashboardPrincipalComponent {
   private dashboardService = inject(DashboardService);
   private cdr = inject(ChangeDetectorRef);
+  private apiService = inject(ApiService);
+
+  readonly estados = ESTADOS;
+  readonly tiposDelito = TIPOS_DELITO;
+  readonly etiquetaTipo = etiquetaTipo;
+  sectores: Sector[] = [];
+  filtros = { tipoDelito: '', estado: '', sector: '', desde: '', hasta: '' };
+  mensajeError: string = '';
 
   isLoading: boolean = true;
   metricas: DashboardMetricasResponse | null = null;
-  usuario: any = null;
   
   // Referencias a los gráficos
   private donutChart: any = null;
@@ -29,22 +41,17 @@ export class DashboardPrincipalComponent {
   constructor() {
     // Se ejecuta EXCLUSIVAMENTE en el navegador, evitando peticiones fantasma desde el servidor SSR
     afterNextRender(() => {
-      this.obtenerUsuarioSesion();
+      this.apiService.obtenerSectores().subscribe({
+        next: (res) => { this.sectores = res.data; this.cdr.detectChanges(); },
+        error: (err) => console.error('Error al cargar sectores:', err)
+      });
       this.cargarMetricas();
     });
   }
 
-  obtenerUsuarioSesion(): void {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      const userStr = localStorage.getItem('usuario');
-      if (userStr) {
-        try {
-          this.usuario = JSON.parse(userStr);
-        } catch (e) {
-          console.error('Error al parsear el usuario del localStorage:', e);
-        }
-      }
-    }
+  limpiarFiltros(): void {
+    this.filtros = { tipoDelito: '', estado: '', sector: '', desde: '', hasta: '' };
+    this.cargarMetricas();
   }
 
   get totalGraficoTipo(): number {
@@ -56,9 +63,11 @@ export class DashboardPrincipalComponent {
     switch (tipo?.toUpperCase()) {
       case 'ROBO': return '#3B82F6';
       case 'HURTO': return '#10B981';
-      case 'ACCIDENTES': return '#F59E0B';
-      case 'VIOLENCIA': return '#EF4444';
-      case 'DISTURBIOS': return '#8B5CF6';
+      case 'ASALTO': return '#F97316';
+      case 'ACCIDENTE_TRANSITO': return '#F59E0B';
+      case 'VIOLENCIA_FAMILIAR': return '#EF4444';
+      case 'DISTURBIO': return '#8B5CF6';
+      case 'EMERGENCIA_MEDICA': return '#14B8A6';
       default: return '#6B7280';
     }
   }
@@ -67,11 +76,13 @@ export class DashboardPrincipalComponent {
     this.isLoading = true;
     this.cdr.detectChanges();
 
-    this.dashboardService.getMetricas().pipe(
+    const filtros = Object.fromEntries(Object.entries(this.filtros).filter(([, valor]) => valor));
+    this.dashboardService.getMetricas(filtros).pipe(
       timeout(12000)
     ).subscribe({
       next: (data) => {
         this.metricas = data;
+        this.mensajeError = '';
         this.isLoading = false;
         this.cdr.detectChanges();
         setTimeout(() => this.renderCharts(data), 50);
@@ -79,6 +90,8 @@ export class DashboardPrincipalComponent {
       error: (error: any) => {
         console.error('Error al cargar las métricas:', error);
         this.isLoading = false;
+        this.metricas = null;
+        this.mensajeError = error.error?.mensaje || 'No se pudieron cargar los indicadores.';
         this.cdr.detectChanges();
         setTimeout(() => this.renderCharts(null), 50);
       }
@@ -100,11 +113,9 @@ export class DashboardPrincipalComponent {
     const donutCtx = document.getElementById('donutChart') as HTMLCanvasElement;
     if (donutCtx) {
       const porTipo = data?.graficos?.porTipo || [];
-      const tiposLabels = porTipo.length > 0 ? porTipo.map((item: any) => item._id) : ['Robo'];
-      const tiposValues = porTipo.length > 0 ? porTipo.map((item: any) => item.total) : [3];
-      const backgroundColors = porTipo.length > 0 
-        ? porTipo.map((item: any) => this.getColorByType(item._id)) 
-        : ['#3B82F6'];
+      const tiposLabels = porTipo.map((item: any) => etiquetaTipo(item._id));
+      const tiposValues = porTipo.map((item: any) => item.total);
+      const backgroundColors = porTipo.map((item: any) => this.getColorByType(item._id));
 
       this.donutChart = new Chart(donutCtx, {
         type: 'doughnut',
@@ -125,12 +136,8 @@ export class DashboardPrincipalComponent {
     const barCtx = document.getElementById('barChart') as HTMLCanvasElement;
     if (barCtx) {
       const porSector = data?.graficos?.porSector || [];
-      const sectoresLabels = porSector.length > 0 
-        ? porSector.map((item: any) => item.infoSector?.[0]?.nombre || item._id) 
-        : ['Sector Centro'];
-      const sectoresValues = porSector.length > 0 
-        ? porSector.map((item: any) => item.total) 
-        : [3];
+      const sectoresLabels = porSector.map((item: any) => item.infoSector?.[0]?.nombre || 'Sin sector');
+      const sectoresValues = porSector.map((item: any) => item.total);
 
       const maxSectorValue = Math.max(...sectoresValues, 0);
 
@@ -167,9 +174,9 @@ export class DashboardPrincipalComponent {
     // 3. Gráfico de Líneas - Últimos 7 días
     const lineCtx = document.getElementById('lineChart') as HTMLCanvasElement;
     if (lineCtx) {
-      const diasLabels = data?.graficos?.ultimos7Dias?.labels || ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-      const registradasValues = data?.graficos?.ultimos7Dias?.registradas || [0, 0, 0, 0, 0, 1, 2];
-      const atendidasValues = data?.graficos?.ultimos7Dias?.atendidas || [0, 0, 0, 0, 0, 0, 1];
+      const diasLabels = data?.graficos?.ultimos7Dias?.labels || [];
+      const registradasValues = data?.graficos?.ultimos7Dias?.registradas || [];
+      const atendidasValues = data?.graficos?.ultimos7Dias?.atendidas || [];
 
       this.lineChart = new Chart(lineCtx, {
         type: 'line',

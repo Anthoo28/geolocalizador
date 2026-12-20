@@ -1,5 +1,6 @@
-import { Component } from '@angular/core';
+import { Component, afterNextRender, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { AuthService } from './services/auth';
 
 @Component({
   selector: 'app-root',
@@ -7,4 +8,15 @@ import { RouterOutlet } from '@angular/router';
   imports: [RouterOutlet],
   templateUrl: './app.html'
 })
-export class App {}
+export class App {
+  private authService = inject(AuthService);
+
+  constructor() {
+    // Al abrir la aplicación se verifica la sesión y se actualizan los permisos
+    afterNextRender(() => {
+      if (this.authService.isLoggedIn()) {
+        this.authService.refrescarPerfil().subscribe({ error: () => {} });
+      }
+    });
+  }
+}

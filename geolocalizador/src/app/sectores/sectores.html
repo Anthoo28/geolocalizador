@@ -1,0 +1,58 @@
+<div class="flex h-screen bg-gray-100 overflow-hidden">
+  <app-sidebar></app-sidebar>
+
+  <main class="flex-1 bg-gray-100 overflow-y-auto flex flex-col">
+    <header class="bg-white shadow-sm px-8 py-5">
+      <h1 class="text-3xl font-bold text-gray-800">Sectores</h1>
+      <p class="mt-1 text-gray-500">Zonas de cobertura y comisarías asignadas</p>
+    </header>
+
+    <section class="p-8">
+      <div class="bg-white rounded-lg shadow-sm p-4 mb-6">
+        <input
+          #buscador
+          type="search"
+          aria-label="Buscar sector"
+          placeholder="Buscar por sector o comisaría"
+          (input)="busqueda.set(buscador.value)"
+          class="w-full border border-gray-300 rounded-lg py-3 px-4 text-sm text-gray-700 outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+      </div>
+
+      <div class="bg-white rounded-lg shadow-sm overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-gray-50 border-b border-gray-200">
+            <tr>
+              <th class="px-6 py-4 font-semibold text-gray-600">Sector</th>
+              <th class="px-6 py-4 font-semibold text-gray-600">Comisarías</th>
+              <th class="px-6 py-4 font-semibold text-gray-600 text-right">Incidencias</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-200">
+            @if (cargando()) {
+              <tr><td colspan="3" class="px-6 py-8 text-center text-gray-500">Cargando sectores...</td></tr>
+            } @else if (error()) {
+              <tr>
+                <td colspan="3" class="px-6 py-8 text-center text-red-600">
+                  No se pudieron cargar los sectores.
+                  <button type="button" (click)="cargar()" class="ml-2 font-semibold underline cursor-pointer">Reintentar</button>
+                </td>
+              </tr>
+            } @else {
+              @for (fila of filasFiltradas(); track fila.id) {
+                <tr class="hover:bg-gray-50 transition">
+                  <td class="px-6 py-4 font-semibold text-gray-800">{{ fila.nombre }}</td>
+                  <td class="px-6 py-4 text-gray-600">{{ fila.comisarias.join(', ') || 'Sin comisaría asignada' }}</td>
+                  <td class="px-6 py-4 text-gray-700 text-right">{{ fila.incidencias ?? '—' }}</td>
+                </tr>
+              } @empty {
+                <tr><td colspan="3" class="px-6 py-8 text-center text-gray-500">No se encontraron sectores.</td></tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <a routerLink="/comisarias" class="inline-block mt-4 text-sm font-medium text-indigo-600 hover:text-indigo-800">Ver comisarías</a>
+    </section>
+  </main>
+</div>

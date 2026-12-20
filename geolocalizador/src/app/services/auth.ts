@@ -1,6 +1,8 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, tap } from 'rxjs';
+import { Observable, map, tap } from 'rxjs';
+import { Permiso } from '../models/permiso';
+import { Rol } from '../models/rol';
 import { environment } from '../../environments/environment';
 
 export interface Usuario {
@@ -8,11 +10,12 @@ export interface Usuario {
   nombre: string;
   apellido: string;
   email: string;
-  rol?: string;
+  rol: Rol;
+  permisos: Permiso[];
 }
 
 export interface AuthResponse {
-  mensaje: string; // <-- Cambiado 'msg' por 'mensaje'
+  mensaje: string;
   token: string;
   usuario: Usuario;
 }
@@ -29,43 +32,62 @@ export class AuthService {
   private http = inject(HttpClient);
   private apiUrl = `${environment.apiUrl}/auth`;
 
+  private readonly _usuario = signal<Usuario | null>(this.leerUsuario());
+  readonly usuario = this._usuario.asReadonly();
+
   login(credentials: LoginCredentials): Observable<AuthResponse> {
     return this.http.post<AuthResponse>(`${this.apiUrl}/login`, credentials).pipe(
       tap((res) => {
-        if (res.token) {
-          this.saveToken(res.token);
-          this.saveUser(res.usuario);
-        }
+        localStorage.setItem('token', res.token);
+        this.guardarUsuario(res.usuario);
       })
     );
   }
-  
 
-  saveToken(token: string): void {
-    localStorage.setItem('token', token);
+  // Trae los permisos vigentes: el administrador pudo cambiarlos con la sesión abierta
+  refrescarPerfil(): Observable<Usuario> {
+    return this.http.get<{ data: Usuario }>(`${this.apiUrl}/perfil`).pipe(
+      map((res) => res.data),
+      tap((usuario) => this.guardarUsuario(usuario))
+    );
   }
 
-  saveUser(user: Usuario): void {
-    localStorage.setItem('usuario', JSON.stringify(user));
+  tienePermiso(permiso: Permiso): boolean {
+    return !!this._usuario()?.permisos?.includes(permiso);
+  }
+
+  // Primera pantalla que el usuario puede abrir
+  rutaInicial(): string {
+    if (this.tienePermiso('dashboard.ver')) return '/dashboard';
+    if (this.tienePermiso('incidencias.consultar')) return '/incidencias';
+    return '/configuracion';
   }
 
   getToken(): string | null {
-  if (typeof window !== 'undefined' && window.localStorage) {
-    return localStorage.getItem('token'); 
+    return typeof window === 'undefined' ? null : localStorage.getItem('token');
   }
-  return null;  }
 
-  getUser(): Usuario | null {
-    const user = localStorage.getItem('usuario');
-    return user ? JSON.parse(user) : null;
+  isLoggedIn(): boolean {
+    return !!this.getToken();
   }
 
   logout(): void {
     localStorage.removeItem('token');
     localStorage.removeItem('usuario');
+    this._usuario.set(null);
   }
 
-  isLoggedIn(): boolean {
-    return !!this.getToken();
+  private guardarUsuario(usuario: Usuario): void {
+    localStorage.setItem('usuario', JSON.stringify(usuario));
+    this._usuario.set(usuario);
+  }
+
+  private leerUsuario(): Usuario | null {
+    if (typeof window === 'undefined') return null;
+    try {
+      return JSON.parse(localStorage.getItem('usuario') ?? 'null');
+    } catch {
+      return null;
+    }
   }
 }

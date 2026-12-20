@@ -68,12 +68,13 @@ export class LoginComponent {
         this.showToast(mensajeExito, 'success', 2000);
 
         setTimeout(() => {
-          this.router.navigate(['/dashboard']);
+          this.router.navigate([this.authService.rutaInicial()]);
         }, 1200);
       },
       error: (err) => {
         this.isLoading = false; // <--- Desactiva el "Iniciando sesión..." al instante
-        const mensajeError = err.error?.mensaje || err.error?.msg || 'Usuario o contraseña incorrectos';
+        // Sin respuesta o error del servidor: no es un problema de credenciales
+        const mensajeError = err.error?.mensaje || 'El servicio no está disponible. Inténtalo nuevamente en unos minutos.';
         this.showToast(mensajeError, 'error', 4000);
       }
     });

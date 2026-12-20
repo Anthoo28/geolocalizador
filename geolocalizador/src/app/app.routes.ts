@@ -1,14 +1,9 @@
 import { Routes } from '@angular/router';
 import { LoginComponent } from './login/login.component';
-import { DashboardPrincipalComponent } from './dashboard-principal/dashboard-principal';
-import { Incidencia } from './incidencia/incidencia';
-import { MapaInteractivoComponent } from './mapa-interactivo/mapa-interactivo';
-import { NuevaIncidenciaComponent } from './crear-incidencia/crear-incidencia';
-import { DetalleIncidenciaComponent } from './detalle-incidencia/detalle-incidencia';
-import { ReportesComponent } from './reportes/reportes';
-import { UsuariosComponent } from './usuarios/usuarios';
-import { authGuard } from './guards/auth.guard'; // 👈 Asegúrate de ajustar la ruta según dónde hayas creado tu guard
+import { authGuard } from './guards/auth.guard';
+import { permisoGuard } from './guards/permiso.guard';
 
+// Las vistas protegidas se cargan bajo demanda (loadComponent) para no inflar el bundle inicial
 export const routes: Routes = [
   {
     path: '',
@@ -21,38 +16,53 @@ export const routes: Routes = [
   },
   {
     path: 'dashboard',
-    component: DashboardPrincipalComponent,
-    canActivate: [authGuard] // 🔒 Protegido
+    loadComponent: () => import('./dashboard-principal/dashboard-principal').then(m => m.DashboardPrincipalComponent),
+    canActivate: [authGuard, permisoGuard('dashboard.ver')]
   },
   {
     path: 'incidencias',
-    component: Incidencia,
-    canActivate: [authGuard] // 🔒 Protegido
+    loadComponent: () => import('./incidencia/incidencia').then(m => m.Incidencia),
+    canActivate: [authGuard, permisoGuard('incidencias.consultar')]
   },
   {
     path: 'mapa',
-    component: MapaInteractivoComponent,
-    canActivate: [authGuard] // 🔒 Protegido
+    loadComponent: () => import('./mapa-interactivo/mapa-interactivo').then(m => m.MapaInteractivoComponent),
+    canActivate: [authGuard, permisoGuard('incidencias.consultar')]
   },
   {
     path: 'nueva-incidencia',
-    component: NuevaIncidenciaComponent,
-    canActivate: [authGuard] // 🔒 Protegido
+    loadComponent: () => import('./crear-incidencia/crear-incidencia').then(m => m.NuevaIncidenciaComponent),
+    canActivate: [authGuard, permisoGuard('incidencias.registrar')]
   },
   {
-    path: 'detalle-incidencia/:id', 
-    component: DetalleIncidenciaComponent,
-    canActivate: [authGuard] // 🔒 Protegido
+    path: 'detalle-incidencia/:id',
+    loadComponent: () => import('./detalle-incidencia/detalle-incidencia').then(m => m.DetalleIncidenciaComponent),
+    canActivate: [authGuard, permisoGuard('incidencias.consultar')]
   },
   {
     path: 'reportes',
-    component: ReportesComponent,
-    canActivate: [authGuard] // 🔒 Protegido
+    loadComponent: () => import('./reportes/reportes').then(m => m.ReportesComponent),
+    canActivate: [authGuard, permisoGuard('reportes.generar')]
   },
   {
     path: 'usuarios',
-    component: UsuariosComponent,
-    canActivate: [authGuard] // 🔒 Protegido
+    loadComponent: () => import('./usuarios/usuarios').then(m => m.UsuariosComponent),
+    canActivate: [authGuard, permisoGuard('usuarios.gestionar')]
+  },
+  {
+    path: 'sectores',
+    loadComponent: () => import('./sectores/sectores').then(m => m.SectoresComponent),
+    canActivate: [authGuard, permisoGuard('incidencias.consultar')]
+  },
+  {
+    path: 'comisarias',
+    loadComponent: () => import('./comisarias/comisarias').then(m => m.ComisariasComponent),
+    canActivate: [authGuard, permisoGuard('incidencias.consultar')]
+  },
+  {
+    path: 'configuracion',
+    loadComponent: () => import('./configuracion/configuracion').then(m => m.ConfiguracionComponent),
+    canActivate: [authGuard]
   },
   {
     path: '**',

@@ -2,6 +2,10 @@ import { Component, OnInit, AfterViewInit, Inject, PLATFORM_ID, ChangeDetectorRe
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { ESTADOS } from '../models/estado';
+import { TIPOS_DELITO, etiquetaTipo } from '../models/tipo-delito';
+import { enRangoDeFechas } from '../utils/fechas';
+import { AuthService } from '../services/auth';
 import { SidebarComponent } from '../sidebar/sidebar';
 import { IncidenciaService, Incidencia as IncidenciaModel } from '../services/incidencia';
 
@@ -17,10 +21,7 @@ export class MapaInteractivoComponent implements OnInit, AfterViewInit {
   private router = inject(Router);
   private cdr = inject(ChangeDetectorRef);
 
-  usuario = {
-    nombre: 'Juan Pérez',
-    rol: 'Operador'
-  };
+  readonly usuario = inject(AuthService).usuario;
 
   incidencias: IncidenciaModel[] = [];
   incidenciasFiltradas: IncidenciaModel[] = [];
@@ -31,7 +32,11 @@ export class MapaInteractivoComponent implements OnInit, AfterViewInit {
   modoMapa: 'marcadores' | 'calor' = 'marcadores';
 
   // Variables para los filtros
-  tiposDelitoDisponibles: string[] = [];
+  readonly tiposDelito = TIPOS_DELITO;
+  readonly estados = ESTADOS;
+  readonly etiquetaTipo = etiquetaTipo;
+  panelAbierto: boolean = false; // En pantallas pequeñas los filtros se despliegan con un botón
+  filtroEstado: string = 'Todos';
   filtroTipo: string = 'Todos';
   filtroFechaInicio: string = '';
   filtroFechaFin: string = '';
@@ -121,6 +126,13 @@ export class MapaInteractivoComponent implements OnInit, AfterViewInit {
 
     this.markersLayer = this.L.layerGroup().addTo(this.map);
 
+    // La capa de calor conserva su representación al cambiar el zoom (CU-08, A3)
+    this.map.on('zoomend', () => {
+      if (!this.heatLayer) return;
+      const radio = this.calcularRadioPorZoom(this.map.getZoom());
+      this.heatLayer.setOptions({ radius: radio, blur: Math.round(radio * 0.6) });
+    });
+
     if (this.incidenciasFiltradas.length > 0) {
       this.actualizarCapaMapa();
     }
@@ -145,12 +157,6 @@ export class MapaInteractivoComponent implements OnInit, AfterViewInit {
         this.cdr.markForCheck();
         this.cdr.detectChanges();
 
-        const tiposSet = new Set<string>();
-        this.incidencias.forEach((inc: any) => {
-          if (inc.tipoDelito) tiposSet.add(inc.tipoDelito);
-        });
-        this.tiposDelitoDisponibles = Array.from(tiposSet);
-
         if (this.map && this.L) {
           this.actualizarCapaMapa();
         }
@@ -173,7 +179,7 @@ export class MapaInteractivoComponent implements OnInit, AfterViewInit {
     if (this.markersLayer) this.markersLayer.clearLayers();
     if (this.heatLayer) {
       this.map.removeLayer(this.heatLayer);
-      this.map.off('zoomend.heat'); // Limpiar listener anterior para evitar fugas de memoria
+      this.heatLayer = null;
     }
 
     if (this.modoMapa === 'marcadores') {
@@ -205,13 +211,7 @@ export class MapaInteractivoComponent implements OnInit, AfterViewInit {
           coordenadasVistas.set(claveCoord, 1);
         }
 
-        let colorHex = '#ef4444'; 
-        const estadoUpper = (item.estado || '').toUpperCase();
-        if (estadoUpper.includes('ATENCION') || estadoUpper.includes('EN_ATENCION')) {
-          colorHex = '#f59e0b'; 
-        } else if (estadoUpper.includes('ATENDIDA') || estadoUpper.includes('RESUELTA')) {
-          colorHex = '#10b981'; 
-        }
+        const colorHex = ESTADOS.find((e) => e.valor === item.estado)?.color ?? '#64748b';
 
         const customIcon = this.L.divIcon({
           className: 'custom-pin-icon',
@@ -248,8 +248,7 @@ export class MapaInteractivoComponent implements OnInit, AfterViewInit {
       if (item.ubicacion && item.ubicacion.coordinates && item.ubicacion.coordinates.length >= 2) {
         const lng = item.ubicacion.coordinates[0];
         const lat = item.ubicacion.coordinates[1];
-        const peso = item.peso || 1.0;
-        heatPoints.push([lat, lng, peso]);
+        heatPoints.push([lat, lng, 1]); // Todas las incidencias tienen el mismo peso (RF-09)
       }
     });
 
@@ -271,43 +270,24 @@ export class MapaInteractivoComponent implements OnInit, AfterViewInit {
         }
       }).addTo(this.map);
 
-      // Escucha el evento de zoom para actualizar el radio en tiempo real (Producción Ready)
-      this.map.on('zoomend.heat', () => {
-        if (this.modoMapa === 'calor' && this.heatLayer) {
-          const newZoom = this.map.getZoom();
-          const newRadius = this.calcularRadioPorZoom(newZoom);
-          this.heatLayer.setOptions({
-            radius: newRadius,
-            blur: Math.round(newRadius * 0.6)
-          });
-        }
-      });
     }
   }
 
   private calcularRadioPorZoom(zoom: number): number {
-    if (zoom <= 15) return 18;
-    if (zoom === 16) return 26;
-    if (zoom === 17) return 38;
+    if (zoom < 16) return 18;
+    if (zoom < 17) return 26;
+    if (zoom < 18) return 38;
     return 52; // Zoom 18+
   }
 
   aplicarFiltros(): void {
-    this.incidenciasFiltradas = this.incidencias.filter(inc => {
-      const item = inc as any;
-      const coincideTipo = this.filtroTipo === 'Todos' || item.tipoDelito === this.filtroTipo;
-      
-      let coincideFecha = true;
-      if (this.filtroFechaInicio && item.fechaHora) {
-        coincideFecha = coincideFecha && new Date(item.fechaHora) >= new Date(this.filtroFechaInicio);
-      }
-      if (this.filtroFechaFin && item.fechaHora) {
-        coincideFecha = coincideFecha && new Date(item.fechaHora) <= new Date(this.filtroFechaFin + 'T23:59:59');
-      }
+    this.incidenciasFiltradas = this.incidencias.filter(inc =>
+      (this.filtroTipo === 'Todos' || inc.tipoDelito === this.filtroTipo) &&
+      (this.filtroEstado === 'Todos' || inc.estado === this.filtroEstado) &&
+      enRangoDeFechas(inc.fechaHora, this.filtroFechaInicio, this.filtroFechaFin)
+    );
 
-      return coincideTipo && coincideFecha;
-    });
-
+    this.panelAbierto = false;
     this.totalIncidencias = this.incidenciasFiltradas.length; 
     this.actualizarCapaMapa();
     this.incidenciaSeleccionada = null; 
@@ -315,6 +295,7 @@ export class MapaInteractivoComponent implements OnInit, AfterViewInit {
 
   limpiarFiltros(): void {
     this.filtroTipo = 'Todos';
+    this.filtroEstado = 'Todos';
     this.filtroFechaInicio = '';
     this.filtroFechaFin = '';
     this.incidenciasFiltradas = [...this.incidencias];

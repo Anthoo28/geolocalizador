@@ -3,3 +3,10 @@
 @import 'tailwindcss';
 
 @import "leaflet/dist/leaflet.css";
+
+/* En pantallas pequeñas la barra de app-sidebar va arriba y el contenido debajo */
+@media (max-width: 1023.98px) {
+  div:has(> app-sidebar) {
+    flex-direction: column;
+  }
+}

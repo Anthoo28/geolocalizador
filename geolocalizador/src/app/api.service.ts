@@ -45,12 +45,41 @@ export class ApiService {
     return this.http.get(`${this.apiUrl}/incidencias/cercanas`, { params }); //[cite: 6]
   }
 
+  descargarEvidencia(id: string, archivo: string): Observable<Blob> {
+    return this.http.get(`${this.apiUrl}/incidencias/${id}/evidencias/${archivo}`, { responseType: 'blob' });
+  }
+
+  // --- REPORTES ---
+  obtenerIncidenciasReporte(filtros: Record<string, string>): Observable<any> {
+    return this.http.get(`${this.apiUrl}/reportes/incidencias`, { params: filtros });
+  }
+
   // --- DASHBOARD / MÉTRICAS ---
   obtenerMetricas(): Observable<any> {
     return this.http.get(`${this.apiUrl}/dashboard/metricas`); //[cite: 6]
   }
 
   // --- USUARIOS ---
+  obtenerRoles(): Observable<any> {
+    return this.http.get(`${this.apiUrl}/roles`);
+  }
+
+  actualizarPermisos(rol: string, permisos: string[]): Observable<any> {
+    return this.http.put(`${this.apiUrl}/roles/${rol}`, { permisos });
+  }
+
+  obtenerUsuarios(): Observable<any> {
+    return this.http.get(`${this.apiUrl}/usuarios`);
+  }
+
+  actualizarUsuario(id: string, data: any): Observable<any> {
+    return this.http.put(`${this.apiUrl}/usuarios/${id}`, data);
+  }
+
+  cambiarEstadoUsuario(id: string, estado: boolean): Observable<any> {
+    return this.http.patch(`${this.apiUrl}/usuarios/${id}/estado`, { estado });
+  }
+
   crearUsuario(data: any): Observable<any> {
     return this.http.post(`${this.apiUrl}/usuarios`, data); //[cite: 6]
   }

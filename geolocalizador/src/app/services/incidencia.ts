@@ -27,7 +27,7 @@ export interface Incidencia {
   tipoDelito: string;
   descripcion?: string;
   prioridad?: string;
-  estado: string; // 'REGISTRADA' | 'EN_ATENCION' | 'ATENDIDA' | 'CANCELADA'
+  estado: string; // 'REGISTRADA' | 'EN_ATENCION' | 'ATENDIDA' | 'CERRADA'
   fechaHora: string;
   direccion?: string;
   referencia?: string;

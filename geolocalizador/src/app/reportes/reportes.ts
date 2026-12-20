@@ -1,330 +1,218 @@
-import { Component, OnInit, AfterViewInit, Inject, PLATFORM_ID, ChangeDetectorRef, inject } from '@angular/core';
-import { CommonModule, isPlatformBrowser } from '@angular/common';
+import { Component, afterNextRender, computed, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { SidebarComponent } from '../sidebar/sidebar';
-import { IncidenciaService, Incidencia as IncidenciaModel } from '../services/incidencia';
-import { ApiService } from '../api.service';
-
-// 🟢 Librerías para exportación en el Frontend
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
+import { ApiService } from '../api.service';
+import { Sector } from '../models/catalogo';
+import { ESTADOS, etiquetaEstado } from '../models/estado';
+import { TIPOS_DELITO, etiquetaTipo } from '../models/tipo-delito';
+import { Incidencia } from '../services/incidencia';
+import { SidebarComponent } from '../sidebar/sidebar';
+import { aFechaInput } from '../utils/fechas';
+
+type Agrupacion = 'periodo' | 'sector' | 'tipo';
+type IncidenciaReporte = Incidencia & { ubicacion?: { coordinates: [number, number] } };
+
+interface Criterios {
+  agrupacion: Agrupacion;
+  desde: string;
+  hasta: string;
+  tipoDelito: string;
+  estado: string;
+  sector: string;
+}
+
+// Los criterios se guardan con el reporte: la exportación siempre corresponde a lo que se ve en pantalla
+interface Reporte {
+  criterios: Criterios;
+  incidencias: IncidenciaReporte[];
+}
+
+const TITULOS: Record<Agrupacion, string> = {
+  periodo: 'Incidencias por periodo',
+  sector: 'Incidencias por sector',
+  tipo: 'Incidencias por tipo',
+};
 
 @Component({
   selector: 'app-reportes',
-  standalone: true,
-  imports: [CommonModule, FormsModule, SidebarComponent],
+  imports: [DatePipe, FormsModule, SidebarComponent],
   templateUrl: './reportes.html',
   styleUrl: './reportes.css'
 })
-export class ReportesComponent implements OnInit, AfterViewInit {
-  private incidenciaService = inject(IncidenciaService);
+export class ReportesComponent {
   private apiService = inject(ApiService);
-  private platformId = inject(PLATFORM_ID);
-  private cdr = inject(ChangeDetectorRef);
 
-  tabActiva: 'generar' | 'historial' = 'generar';
+  readonly titulos = TITULOS;
+  readonly agrupaciones = Object.keys(TITULOS) as Agrupacion[];
+  readonly estados = ESTADOS;
+  readonly tiposDelito = TIPOS_DELITO;
+  readonly etiquetaEstado = etiquetaEstado;
+  readonly etiquetaTipo = etiquetaTipo;
 
-  reporte = {
-    tipoReporte: 'Incidencias por periodo',
-    fechaInicio: '',
-    fechaFin: '',
-    sector: 'Todos',
-    formato: 'PDF' as 'PDF' | 'Excel'
-  };
+  readonly sectores = signal<Sector[]>([]);
+  readonly reporte = signal<Reporte | null>(null);
+  readonly generando = signal(false);
+  readonly error = signal('');
 
-  incidencias: IncidenciaModel[] = [];
-  incidenciasFiltradas: any[] = [];
-  sectoresDisponibles: any[] = [];
-  totalIncidencias: number = 0;
-  datosGrafico: { label: string; count: number; porcentaje: number; color: string }[] = [];
+  criterios: Criterios = { agrupacion: 'periodo', desde: '', hasta: '', tipoDelito: '', estado: '', sector: '' };
 
-  private chart: any;
-  private ChartLib: any;
+  readonly resumen = computed(() => {
+    const reporte = this.reporte();
+    if (!reporte) return [];
 
-  ngOnInit(): void {
-    const hoy = new Date();
-    const primerDia = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
-    this.reporte.fechaInicio = primerDia.toISOString().split('T')[0];
-    this.reporte.fechaFin = hoy.toISOString().split('T')[0];
-
-    this.cargarSectoresOficiales();
-    this.cargarIncidenciasBackend();
-  }
-
-  async ngAfterViewInit(): Promise<void> {
-    if (isPlatformBrowser(this.platformId)) {
-      const chartModule = await import('chart.js/auto');
-      this.ChartLib = chartModule.default || chartModule;
+    const conteo = new Map<string, number>();
+    for (const inc of reporte.incidencias) {
+      const grupo = this.grupoDe(inc, reporte.criterios.agrupacion);
+      conteo.set(grupo, (conteo.get(grupo) ?? 0) + 1);
     }
-  }
 
-  cargarSectoresOficiales(): void {
-    this.apiService.obtenerSectores().subscribe({
-      next: (response: any) => {
-        if (Array.isArray(response)) {
-          this.sectoresDisponibles = response;
-        } else if (response && Array.isArray(response.data)) {
-          this.sectoresDisponibles = response.data;
-        } else {
-          this.sectoresDisponibles = [];
-        }
-        this.cdr.markForCheck();
-        this.cdr.detectChanges();
-      },
-      error: (err) => console.error('Error al cargar sectores oficiales:', err)
+    const filas = [...conteo].map(([grupo, total]) => ({
+      grupo,
+      total,
+      porcentaje: Math.round((total / reporte.incidencias.length) * 100),
+    }));
+    // Las fechas ya vienen de la más reciente a la más antigua
+    return reporte.criterios.agrupacion === 'periodo' ? filas : filas.sort((a, b) => b.total - a.total);
+  });
+
+  constructor() {
+    afterNextRender(() => {
+      const hoy = new Date();
+      this.criterios.desde = aFechaInput(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
+      this.criterios.hasta = aFechaInput(hoy);
+      this.apiService.obtenerSectores().subscribe({
+        next: (res) => this.sectores.set(res.data),
+        error: (err) => console.error('Error al cargar sectores:', err),
+      });
     });
   }
 
-  cargarIncidenciasBackend(): void {
-    this.incidenciaService.getIncidencias().subscribe({
-      next: (res: any) => {
-        if (Array.isArray(res)) {
-          this.incidencias = res;
-        } else if (res && Array.isArray(res.data)) {
-          this.incidencias = res.data;
-        } else if (res && Array.isArray(res.incidencias)) {
-          this.incidencias = res.incidencias;
-        } else {
-          this.incidencias = [];
-        }
+  generarReporte(): void {
+    if (this.generando()) return;
 
-        this.procesarDatosReporte();
+    const criterios = { ...this.criterios };
+    const { agrupacion, ...campos } = criterios;
+    const filtros = Object.fromEntries(Object.entries(campos).filter(([, valor]) => valor));
+
+    this.generando.set(true);
+    this.error.set('');
+    this.reporte.set(null);
+    this.apiService.obtenerIncidenciasReporte(filtros).subscribe({
+      next: (res) => {
+        this.reporte.set({ criterios, incidencias: res.data });
+        this.generando.set(false);
       },
       error: (err) => {
-        console.error('Error al cargar incidencias para reportes:', err);
-      }
-    });
-  }
-
-  procesarDatosReporte(): void {
-    this.incidenciasFiltradas = this.incidencias.filter((inc: any) => {
-      let coincideFecha = true;
-      if (this.reporte.fechaInicio && inc.fechaHora) {
-        coincideFecha = coincideFecha && new Date(inc.fechaHora) >= new Date(this.reporte.fechaInicio);
-      }
-      if (this.reporte.fechaFin && inc.fechaHora) {
-        coincideFecha = coincideFecha && new Date(inc.fechaHora) <= new Date(this.reporte.fechaFin + 'T23:59:59');
-      }
-
-      let coincideSector = true;
-      if (this.reporte.sector && this.reporte.sector !== 'Todos') {
-        const sectorInc = inc.sector?._id || inc.sector;
-        coincideSector = sectorInc === this.reporte.sector;
-      }
-
-      return coincideFecha && coincideSector;
-    });
-
-    this.totalIncidencias = this.incidenciasFiltradas.length;
-
-    const conteoTipos: { [key: string]: number } = {};
-    this.incidenciasFiltradas.forEach((inc: any) => {
-      const tipo = inc.tipoDelito || inc.tipo || 'Sin especificar';
-      conteoTipos[tipo] = (conteoTipos[tipo] || 0) + 1;
-    });
-
-    const colores = ['#2563eb', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#475569'];
-    let index = 0;
-
-    this.datosGrafico = Object.keys(conteoTipos).map(tipo => {
-      const count = conteoTipos[tipo];
-      const porcentaje = this.totalIncidencias > 0 ? Math.round((count / this.totalIncidencias) * 100) : 0;
-      const color = colores[index % colores.length];
-      index++;
-      return { label: tipo, count, porcentaje, color };
-    });
-
-    this.cdr.markForCheck();
-    this.cdr.detectChanges();
-
-    if (isPlatformBrowser(this.platformId) && this.ChartLib) {
-      setTimeout(() => this.initDonutChart(), 50);
-    }
-  }
-
-  private initDonutChart(): void {
-    const canvas = document.getElementById('reportDonutChart') as HTMLCanvasElement;
-    if (!canvas) return;
-
-    if (this.chart) {
-      this.chart.destroy();
-    }
-
-    this.chart = new this.ChartLib(canvas, {
-      type: 'doughnut',
-      data: {
-        labels: this.datosGrafico.map(d => d.label),
-        datasets: [{
-          data: this.datosGrafico.map(d => d.count),
-          backgroundColor: this.datosGrafico.map(d => d.color),
-          borderWidth: 0,
-          cutout: '75%'
-        }]
+        this.error.set(err.error?.mensaje || 'No se pudo generar el reporte. Inténtalo nuevamente.');
+        this.generando.set(false);
       },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: { display: false }
-        }
-      }
     });
   }
 
-  onFiltroChange(): void {
-    this.procesarDatosReporte();
+  private grupoDe(inc: Incidencia, agrupacion: Agrupacion): string {
+    if (agrupacion === 'sector') return inc.sector?.nombre ?? 'Sin sector';
+    if (agrupacion === 'tipo') return etiquetaTipo(inc.tipoDelito);
+    return new Date(inc.fechaHora).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' });
   }
 
-  seleccionarFormato(formato: 'PDF' | 'Excel'): void {
-    this.reporte.formato = formato;
+  private descripcionCriterios({ desde, hasta, tipoDelito, estado, sector }: Criterios): string {
+    const nombreSector = this.sectores().find((s) => s._id === sector)?.nombre;
+    return [
+      `Periodo: ${desde || 'inicio'} al ${hasta || 'hoy'}`,
+      `Tipo: ${tipoDelito ? etiquetaTipo(tipoDelito) : 'Todos'}`,
+      `Estado: ${estado ? etiquetaEstado(estado) : 'Todos'}`,
+      `Sector: ${nombreSector ?? 'Todos'}`,
+    ].join('   |   ');
   }
 
-  // 🟢 EJECUTA LA GENERACIÓN Y DESCARGA
-  generarReporte(): void {
-    if (this.totalIncidencias === 0) {
-      alert('No existen registros para exportar en el rango de fechas y sector seleccionados.');
-      return;
-    }
-
-    if (this.reporte.formato === 'PDF') {
-      this.exportarPDF();
-    } else {
-      this.exportarExcel();
-    }
+  private nombreArchivo({ desde, hasta }: Criterios): string {
+    return `Reporte_Incidencias_${desde || 'inicio'}_al_${hasta || 'hoy'}`;
   }
 
-// 🟢 Función auxiliar para extraer latitud y longitud de forma flexible
-  private obtenerCoordenadas(inc: any): { lat: string; lng: string } {
-    let lat: any = '';
-    let lng: any = '';
+  exportarPDF(): void {
+    const reporte = this.reporte();
+    if (!reporte?.incidencias.length) return;
 
-    // 1. Probar nombres directos
-    if (inc.latitud !== undefined && inc.latitud !== null) lat = inc.latitud;
-    else if (inc.lat !== undefined && inc.lat !== null) lat = inc.lat;
+    const doc = new jsPDF('landscape'); // Horizontal para dar espacio a las coordenadas
 
-    if (inc.longitud !== undefined && inc.longitud !== null) lng = inc.longitud;
-    else if (inc.lng !== undefined && inc.lng !== null) lng = inc.lng;
-
-    // 2. Probar estructuras GeoJSON o anidadas (ej. inc.ubicacion.coordinates = [lng, lat])
-    if (!lat && !lng && inc.ubicacion) {
-      if (Array.isArray(inc.ubicacion.coordinates) && inc.ubicacion.coordinates.length >= 2) {
-        lng = inc.ubicacion.coordinates[0]; // GeoJSON guarda primero Longitud
-        lat = inc.ubicacion.coordinates[1]; // GeoJSON guarda segundo Latitud
-      } else if (inc.ubicacion.latitud || inc.ubicacion.lat) {
-        lat = inc.ubicacion.latitud || inc.ubicacion.lat;
-        lng = inc.ubicacion.longitud || inc.ubicacion.lng;
-      }
-    }
-
-    if (!lat && !lng && inc.coordenadas) {
-      lat = inc.coordenadas.latitud || inc.coordenadas.lat || '';
-      lng = inc.coordenadas.longitud || inc.coordenadas.lng || '';
-    }
-
-    return {
-      lat: lat !== '' ? String(lat) : 'N/A',
-      lng: lng !== '' ? String(lng) : 'N/A'
-    };
-  }
-
-  // 🟢 DESCARGA PDF INSTITUCIONAL (Incorporta Latitud y Longitud)
-  private exportarPDF(): void {
-    const doc = new jsPDF('landscape'); // Modo Horizontal para dar espacio a las coordenadas
-
-    // Franja Superior Corporativa
     doc.setFillColor(37, 99, 235);
     doc.rect(0, 0, 297, 25, 'F');
-
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(14);
     doc.setFont('helvetica', 'bold');
     doc.text('SISTEMA DE SEGURIDAD CIUDADANA - ICA', 14, 16);
 
-    doc.setFontSize(10);
-    doc.setFont('helvetica', 'normal');
-    doc.text('REPORTE GENERAL DE INCIDENCIAS', 220, 16);
-
-    // Datos del Reporte
     doc.setTextColor(31, 41, 55);
-    doc.setFontSize(10);
-    doc.setFont('helvetica', 'bold');
-    doc.text(`Tipo de Reporte: ${this.reporte.tipoReporte}`, 14, 33);
-
+    doc.setFontSize(11);
+    doc.text(`${TITULOS[reporte.criterios.agrupacion]} - ${reporte.incidencias.length} registros`, 14, 34);
     doc.setFont('helvetica', 'normal');
-    doc.text(`Periodo: ${this.reporte.fechaInicio} al ${this.reporte.fechaFin}`, 14, 39);
+    doc.setFontSize(9);
+    doc.text(this.descripcionCriterios(reporte.criterios), 14, 40);
 
-    const sectorNombre = this.sectoresDisponibles.find(s => s._id === this.reporte.sector)?.nombre || 'Todos';
-    doc.text(`Sector: ${sectorNombre}`, 140, 39);
-    doc.text(`Total Registros: ${this.totalIncidencias}`, 230, 39);
+    const estilo = {
+      theme: 'striped' as const,
+      headStyles: { fillColor: [37, 99, 235] as [number, number, number] },
+      styles: { fontSize: 8, cellPadding: 2.5 },
+    };
 
-    // Mapeo de la Tabla con Coordenadas
-    const filasTabla = this.incidenciasFiltradas.map((inc, index) => {
-      const coords = this.obtenerCoordenadas(inc);
-      return [
-        index + 1,
-        inc.tipoDelito || inc.tipo || 'N/A',
-        inc.titulo || 'Sin título',
-        inc.fechaHora ? new Date(inc.fechaHora).toLocaleString('es-PE') : 'N/A',
-        inc.sector?.nombre || inc.ubicacionSector || 'Sector Centro',
-        inc.prioridad || 'MEDIA',
-        inc.estado || 'REGISTRADA',
-        coords.lat,
-        coords.lng
-      ];
+    autoTable(doc, {
+      ...estilo,
+      startY: 45,
+      head: [['Grupo', 'Incidencias', 'Porcentaje']],
+      body: this.resumen().map((f) => [f.grupo, f.total, `${f.porcentaje}%`]),
     });
 
     autoTable(doc, {
-      startY: 45,
-      head: [['#', 'Tipo', 'Título', 'Fecha y Hora', 'Sector', 'Prioridad', 'Estado', 'Latitud', 'Longitud']],
-      body: filasTabla,
-      theme: 'striped',
-      headStyles: { fillColor: [37, 99, 235], textColor: [255, 255, 255], fontStyle: 'bold' },
-      styles: { fontSize: 8, cellPadding: 2.5 },
-      alternateRowStyles: { fillColor: [243, 244, 246] }
+      ...estilo,
+      head: [['Código', 'Tipo', 'Título', 'Fecha y hora', 'Sector', 'Prioridad', 'Estado', 'Latitud', 'Longitud']],
+      body: reporte.incidencias.map((inc) => [
+        inc.codigo,
+        etiquetaTipo(inc.tipoDelito),
+        inc.titulo,
+        new Date(inc.fechaHora).toLocaleString('es-PE'),
+        inc.sector?.nombre ?? 'Sin sector',
+        inc.prioridad ?? '',
+        etiquetaEstado(inc.estado),
+        inc.ubicacion?.coordinates[1].toFixed(6) ?? '',
+        inc.ubicacion?.coordinates[0].toFixed(6) ?? '',
+      ]),
     });
 
-    doc.save(`Reporte_Incidencias_${this.reporte.fechaInicio}_al_${this.reporte.fechaFin}.pdf`);
+    doc.save(`${this.nombreArchivo(reporte.criterios)}.pdf`);
   }
 
-  // 🟢 DESCARGA EXCEL (.XLSX) (Incorporta Latitud y Longitud)
-  private exportarExcel(): void {
-    const dataExcel = this.incidenciasFiltradas.map((inc, index) => {
-      const coords = this.obtenerCoordenadas(inc);
+  exportarExcel(): void {
+    const reporte = this.reporte();
+    if (!reporte?.incidencias.length) return;
 
-      return {
-        'N°': index + 1,
-        'Tipo de Delito': inc.tipoDelito || inc.tipo || 'N/A',
-        'Título': inc.titulo || 'Sin título',
-        'Descripción': inc.descripcion || '',
-        'Fecha y Hora': inc.fechaHora ? new Date(inc.fechaHora).toLocaleString('es-PE') : 'N/A',
-        'Sector': inc.sector?.nombre || inc.ubicacionSector || 'Sector Centro',
-        'Comisaría': inc.comisaria?.nombre || inc.comisaria || '',
-        'Prioridad': inc.prioridad || 'MEDIA',
-        'Estado': inc.estado || 'REGISTRADA',
-        'Latitud': coords.lat,
-        'Longitud': coords.lng
-      };
-    });
+    const detalle = XLSX.utils.json_to_sheet(
+      reporte.incidencias.map((inc) => ({
+        'Código': inc.codigo,
+        'Tipo': etiquetaTipo(inc.tipoDelito),
+        'Título': inc.titulo,
+        'Descripción': inc.descripcion ?? '',
+        'Fecha y hora': new Date(inc.fechaHora).toLocaleString('es-PE'),
+        'Sector': inc.sector?.nombre ?? 'Sin sector',
+        'Comisaría': inc.comisaria?.nombre ?? '',
+        'Prioridad': inc.prioridad ?? '',
+        'Estado': etiquetaEstado(inc.estado),
+        'Latitud': inc.ubicacion?.coordinates[1],
+        'Longitud': inc.ubicacion?.coordinates[0],
+      })),
+    );
+    detalle['!cols'] = [16, 22, 28, 40, 22, 20, 24, 12, 14, 14, 14].map((wch) => ({ wch }));
 
-    const worksheet = XLSX.utils.json_to_sheet(dataExcel);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Incidencias');
+    const resumen = XLSX.utils.json_to_sheet(
+      this.resumen().map((f) => ({ 'Grupo': f.grupo, 'Incidencias': f.total, 'Porcentaje': `${f.porcentaje}%` })),
+    );
+    resumen['!cols'] = [{ wch: 28 }, { wch: 12 }, { wch: 12 }];
 
-    worksheet['!cols'] = [
-      { wch: 5 },  // N°
-      { wch: 18 }, // Tipo
-      { wch: 25 }, // Título
-      { wch: 30 }, // Descripción
-      { wch: 22 }, // Fecha
-      { wch: 18 }, // Sector
-      { wch: 20 }, // Comisaría
-      { wch: 12 }, // Prioridad
-      { wch: 15 }, // Estado
-      { wch: 15 }, // Latitud
-      { wch: 15 }  // Longitud
-    ];
-
-    XLSX.writeFile(workbook, `Reporte_Incidencias_${this.reporte.fechaInicio}_al_${this.reporte.fechaFin}.xlsx`);
+    const libro = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(libro, detalle, 'Incidencias');
+    XLSX.utils.book_append_sheet(libro, resumen, 'Resumen');
+    XLSX.writeFile(libro, `${this.nombreArchivo(reporte.criterios)}.xlsx`);
   }
 }

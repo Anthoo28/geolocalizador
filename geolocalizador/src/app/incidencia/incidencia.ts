@@ -3,6 +3,10 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { IncidenciaService, Incidencia as IncidenciaModel } from '../services/incidencia';
+import { ESTADOS, etiquetaEstado } from '../models/estado';
+import { TIPOS_DELITO, etiquetaTipo } from '../models/tipo-delito';
+import { enRangoDeFechas } from '../utils/fechas';
+import { AuthService } from '../services/auth';
 import { SidebarComponent } from '../sidebar/sidebar';
 
 @Component({
@@ -16,15 +20,26 @@ export class Incidencia implements OnInit {
   private incidenciaService = inject(IncidenciaService);
   private cdr = inject(ChangeDetectorRef);
 
+  private authService = inject(AuthService);
+
+  readonly estados = ESTADOS;
+  readonly tiposDelito = TIPOS_DELITO;
+  readonly etiquetaTipo = etiquetaTipo;
+  readonly formatearEstado = etiquetaEstado;
+
+  get puedeRegistrar(): boolean {
+    return this.authService.tienePermiso('incidencias.registrar');
+  }
+
   incidencias: IncidenciaModel[] = [];
   incidenciasFiltradas: IncidenciaModel[] = [];
   totalRegistros: number = 0;
   isLoading: boolean = true;
   searchTerm: string = '';
   
-  // Control del menú de filtros avanzados
-  mostrarFiltrosMenu: boolean = false;
-  filtroEstadoSeleccionado: string = '';
+  errorCarga: boolean = false;
+  filtros = { tipo: '', estado: '', sector: '', desde: '', hasta: '' };
+  sectores: { id: string; nombre: string }[] = []; // Zonas presentes en los registros
 
   ngOnInit(): void {
     this.cargarIncidencias();
@@ -32,6 +47,7 @@ export class Incidencia implements OnInit {
 
   cargarIncidencias(): void {
     this.isLoading = true;
+    this.errorCarga = false;
     this.incidenciaService.getIncidencias().subscribe({
       next: (res: any) => {
         if (Array.isArray(res)) {
@@ -48,7 +64,10 @@ export class Incidencia implements OnInit {
           this.totalRegistros = 0;
         }
 
-        this.incidenciasFiltradas = this.incidencias;
+        this.sectores = [
+          ...new Map(this.incidencias.filter((i) => i.sector).map((i) => [i.sector!._id, i.sector!.nombre])),
+        ].map(([id, nombre]) => ({ id, nombre }));
+        this.filtrar();
         this.isLoading = false;
         this.cdr.detectChanges();
       },
@@ -56,52 +75,35 @@ export class Incidencia implements OnInit {
         console.error('Error al cargar incidencias:', err);
         this.incidencias = [];
         this.incidenciasFiltradas = [];
+        this.errorCarga = true;
         this.isLoading = false;
         this.cdr.detectChanges();
       }
     });
   }
 
-toggleFiltrosMenu(event?: MouseEvent): void {
-    if (event) {
-      event.stopPropagation(); // Evita que el clic cierre el menú de golpe
-    }
-    this.mostrarFiltrosMenu = !this.mostrarFiltrosMenu;
-    this.cdr.detectChanges();
-  }
-  verDetalle(inc: any) {
-  console.log('Objeto incidencia seleccionado:', inc);
-  // Aquí puedes ver si usas inc._id o inc.codigo
-}
-
   filtrar(): void {
     const term = this.searchTerm.toLowerCase().trim();
-    
+    const { tipo, estado, sector, desde, hasta } = this.filtros;
+
     this.incidenciasFiltradas = this.incidencias.filter(inc => {
-      const cumpleTexto = !term || 
+      const cumpleTexto = !term ||
         inc.codigo?.toLowerCase().includes(term) ||
         inc.titulo?.toLowerCase().includes(term) ||
-        inc.tipoDelito?.toLowerCase().includes(term) ||
         inc.direccion?.toLowerCase().includes(term);
 
-      const cumpleEstado = !this.filtroEstadoSeleccionado || 
-        inc.estado?.toUpperCase() === this.filtroEstadoSeleccionado.toUpperCase();
-
-      return cumpleTexto && cumpleEstado;
+      return cumpleTexto &&
+        (!tipo || inc.tipoDelito === tipo) &&
+        (!estado || inc.estado === estado) &&
+        (!sector || inc.sector?._id === sector) &&
+        enRangoDeFechas(inc.fechaHora, desde, hasta);
     });
-  }
-
-  seleccionarFiltroEstado(estado: string): void {
-    this.filtroEstadoSeleccionado = estado;
-    this.filtrar();
-    this.mostrarFiltrosMenu = false; // Cierra el menú al seleccionar
   }
 
   limpiarFiltros(): void {
     this.searchTerm = '';
-    this.filtroEstadoSeleccionado = '';
-    this.incidenciasFiltradas = this.incidencias;
-    this.mostrarFiltrosMenu = false;
+    this.filtros = { tipo: '', estado: '', sector: '', desde: '', hasta: '' };
+    this.filtrar();
   }
 
   obtenerClaseEstado(estado: string): string {
@@ -115,21 +117,10 @@ toggleFiltrosMenu(event?: MouseEvent): void {
       case 'ATENDIDA':
       case 'RESUELTA':
         return 'bg-emerald-100 text-emerald-800 border border-emerald-200';
-      case 'CANCELADA':
-        return 'bg-red-100 text-red-800 border border-red-200';
+      case 'CERRADA':
+        return 'bg-gray-200 text-gray-800 border border-gray-300';
       default:
         return 'bg-gray-100 text-gray-800 border border-gray-200';
-    }
-  }
-
-  formatearEstado(estado: string): string {
-    if (!estado) return '';
-    switch (estado.toUpperCase()) {
-      case 'REGISTRADA': return 'Registrada';
-      case 'EN_ATENCION': return 'En atención';
-      case 'ATENDIDA': return 'Atendida';
-      case 'CANCELADA': return 'Cancelada';
-      default: return estado;
     }
   }
 }

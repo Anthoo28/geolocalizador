@@ -1,4 +1,4 @@
-<div class="w-[1100px] h-[650px] bg-white rounded-3xl shadow-2xl overflow-hidden flex mx-auto my-auto relative">
+<div class="w-full max-w-[1100px] min-h-[650px] bg-white rounded-3xl shadow-2xl overflow-hidden flex mx-auto my-auto relative">
 
   <!-- Toast / Popup Flotante (Éxito o Error) -->
   <div *ngIf="toastMessage" 
@@ -31,7 +31,7 @@
   </div>
 
   <!-- LADO IZQUIERDO -->
-  <div class="w-1/2 flex flex-col justify-center items-center px-16">
+  <div class="w-full lg:w-1/2 flex flex-col justify-center items-center px-6 sm:px-16 py-10">
 
     <!-- Logo -->
     <div class="w-16 h-16 rounded-full bg-indigo-100 flex items-center justify-center mb-6">
@@ -117,7 +117,7 @@
   </div>
 
   <!-- LADO DERECHO -->
-  <div class="w-1/2 relative bg-gradient-to-br from-sky-50 to-indigo-100">
+  <div class="hidden lg:block w-1/2 relative bg-gradient-to-br from-sky-50 to-indigo-100">
 
     <img src="/ICA.png" alt="Ica" class="absolute inset-0 w-full h-full object-cover object-center select-none" draggable="false">
 
