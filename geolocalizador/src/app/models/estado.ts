@@ -6,5 +6,11 @@ export const ESTADOS = [
   { valor: 'CERRADA', etiqueta: 'Cerrada', color: '#64748b' },
 ];
 
+// Los estados avanzan en este orden, sin saltos ni retrocesos
+export const siguienteEstado = (valor: string) => ESTADOS[ESTADOS.findIndex((e) => e.valor === valor) + 1];
+
+// Una vez atendida o cerrada, los datos de la incidencia ya no se modifican
+export const esEditable = (valor: string): boolean => valor === 'REGISTRADA' || valor === 'EN_ATENCION';
+
 export const etiquetaEstado = (valor: string): string =>
   ESTADOS.find((e) => e.valor === valor)?.etiqueta ?? valor;

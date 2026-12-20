@@ -5,7 +5,6 @@ import { RouterLink, Router } from '@angular/router';
 import { isPlatformBrowser } from '@angular/common';
 import { ApiService } from '../api.service';
 import { TIPOS_DELITO } from '../models/tipo-delito';
-import { ESTADOS } from '../models/estado';
 import { CENTRO_ICA, RADIO_KM, dentroDelCercado } from '../utils/cobertura';
 import { TIPOS_EVIDENCIA, errorDeEvidencias } from '../utils/evidencias';
 import { HeaderComponent } from '../components/header/header';
@@ -32,14 +31,12 @@ export class NuevaIncidenciaComponent {
     referencia: '',
     sector: '',      // ID del sector seleccionado
     comisaria: '',   // ID de la comisaría seleccionada
-    estado: 'REGISTRADA',
     // Sin valor hasta que se elige un punto en el mapa
     latitud: null as number | null,
     longitud: null as number | null
   };
 
   readonly tiposDelito = TIPOS_DELITO;
-  readonly estados = ESTADOS;
   readonly tiposEvidencia = TIPOS_EVIDENCIA.join(',');
   evidencias: File[] = [];
   guardando = false;

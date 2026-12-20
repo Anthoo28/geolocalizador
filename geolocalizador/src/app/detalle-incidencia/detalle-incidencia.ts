@@ -3,12 +3,12 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms'; // <-- Importante para usar [(ngModel)] en la edición
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../api.service';
-import { forkJoin, switchMap } from 'rxjs';
+import { forkJoin } from 'rxjs';
 import { Comisaria, Sector } from '../models/catalogo';
 import { dentroDelCercado } from '../utils/cobertura';
 import { MAXIMO_EVIDENCIAS, TIPOS_EVIDENCIA, errorDeEvidencias } from '../utils/evidencias';
 import { aFechaHoraInput } from '../utils/fechas';
-import { ESTADOS, etiquetaEstado } from '../models/estado';
+import { ESTADOS, esEditable, etiquetaEstado, siguienteEstado } from '../models/estado';
 import { TIPOS_DELITO, etiquetaTipo } from '../models/tipo-delito';
 import { AuthService } from '../services/auth';
 
@@ -44,11 +44,26 @@ export class DetalleIncidenciaComponent {
   edicion = { fechaHora: '', sector: '', comisaria: '', asignadoA: '' };
   private ubicacionNueva: { latitud: number; longitud: number } | null = null;
   comentarioEstado = '';
+  confirmandoEstado = false; // Panel para confirmar el paso al siguiente estado
+  aviso = '';
   guardando = false;
   original: any = null;
 
   get puedeEditar(): boolean {
-    return this.authService.tienePermiso('incidencias.editar');
+    return this.authService.tienePermiso('incidencias.editar') && this.esEditable;
+  }
+
+  get esEditable(): boolean {
+    return esEditable(this.incidencia?.estado);
+  }
+
+  get siguiente() {
+    return siguienteEstado(this.incidencia?.estado);
+  }
+
+  // Posición del estado actual en el recorrido
+  get paso(): number {
+    return ESTADOS.findIndex((e) => e.valor === this.incidencia?.estado);
   }
 
   get puedeCambiarEstado(): boolean {
@@ -207,7 +222,8 @@ export class DetalleIncidenciaComponent {
       this.colocarMarcador();
     } else {
       this.original = structuredClone(this.incidencia);
-      this.comentarioEstado = '';
+      this.confirmandoEstado = false;
+      this.aviso = '';
       this.ubicacionNueva = null;
       this.edicion = {
         fechaHora: aFechaHoraInput(new Date(this.incidencia.fechaHora)),
@@ -215,16 +231,42 @@ export class DetalleIncidenciaComponent {
         comisaria: this.incidencia.comisaria?._id ?? '',
         asignadoA: this.incidencia.asignadoA?._id ?? '',
       };
-      if (this.puedeEditar) this.cargarOpciones();
+      this.cargarOpciones();
     }
     this.isEditing = !this.isEditing;
+  }
+
+  abrirCambioEstado(): void {
+    this.aviso = '';
+    this.comentarioEstado = '';
+    this.confirmandoEstado = true;
+  }
+
+  avanzarEstado(): void {
+    if (!this.siguiente || this.guardando) return;
+
+    this.guardando = true;
+    const datos = { estado: this.siguiente.valor, comentario: this.comentarioEstado.trim() };
+    this.apiService.actualizarEstadoIncidencia(this.incidencia._id, datos).subscribe({
+      next: (res) => this.mostrarGuardado(res),
+      error: (err) => this.mostrarError(err)
+    });
+  }
+
+  private mostrarGuardado(res: any): void {
+    this.guardando = false;
+    this.isEditing = false;
+    this.confirmandoEstado = false;
+    this.incidencia = res.data;
+    this.aviso = res.mensaje;
+    this.cdr.detectChanges();
   }
 
   guardarCambios(): void {
     if (!this.incidenciaId || this.guardando) return;
 
     const id = this.incidenciaId;
-    const { titulo, tipoDelito, descripcion, prioridad, direccion, referencia, estado } = this.incidencia;
+    const { titulo, tipoDelito, descripcion, prioridad, direccion, referencia } = this.incidencia;
     if (!titulo?.trim() || !descripcion?.trim()) {
       alert('El título y la descripción son obligatorios.');
       return;
@@ -232,48 +274,27 @@ export class DetalleIncidenciaComponent {
 
     // La fecha se envía solo si cambió, para no perder los segundos del valor original
     const cambiaFecha = this.edicion.fechaHora !== aFechaHoraInput(new Date(this.original.fechaHora));
-    if (this.puedeEditar && cambiaFecha) {
+    if (cambiaFecha) {
       if (!this.edicion.fechaHora || new Date(this.edicion.fechaHora) > new Date()) {
         alert('La fecha y hora del incidente son obligatorias y no pueden ser futuras.');
         return;
       }
     }
 
-    const editar = () =>
-      this.apiService.actualizarIncidencia(id, {
+    this.guardando = true;
+    this.apiService
+      .actualizarIncidencia(id, {
         titulo, tipoDelito, descripcion, prioridad, direccion, referencia,
         asignadoA: this.edicion.asignadoA,
         ...(this.edicion.sector && { sector: this.edicion.sector }),
         ...(this.edicion.comisaria && { comisaria: this.edicion.comisaria }),
         ...(cambiaFecha && { fechaHora: new Date(this.edicion.fechaHora).toISOString() }),
         ...this.ubicacionNueva,
+      })
+      .subscribe({
+        next: (res) => this.mostrarGuardado(res),
+        error: (err) => this.mostrarError(err)
       });
-    const cambiarEstado = () =>
-      this.apiService.actualizarEstadoIncidencia(id, { estado, comentario: this.comentarioEstado.trim() });
-
-    const cambiaEstado = this.puedeCambiarEstado && estado !== this.original.estado;
-    if (!this.puedeEditar && !cambiaEstado) {
-      this.editarIncidencia();
-      return;
-    }
-
-    const peticion = !this.puedeEditar
-      ? cambiarEstado()
-      : cambiaEstado
-        ? editar().pipe(switchMap(cambiarEstado))
-        : editar();
-
-    this.guardando = true;
-    peticion.subscribe({
-      next: (res: any) => {
-        this.guardando = false;
-        this.isEditing = false;
-        this.incidencia = res.data;
-        this.cdr.detectChanges();
-        alert(res.mensaje);
-      },
-      error: (err) => this.mostrarError(err)
-    });
   }
 
   private async initLeafletMap(): Promise<void> {

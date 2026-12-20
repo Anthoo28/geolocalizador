@@ -15,8 +15,8 @@
         
         <h1 class="text-xl font-bold text-gray-900 tracking-tight">{{ incidencia?.codigo }}</h1>
         
-        <!-- Estado dinámico (Badge en vista / Select en edición) -->
-        <div *ngIf="!isEditing">
+        <!-- Estado actual -->
+        <div>
           <span [ngClass]="{
             'bg-blue-100 text-blue-700 border-blue-200': incidencia?.estado === 'REGISTRADA',
             'bg-amber-100 text-amber-700 border-amber-200': incidencia?.estado === 'EN_ATENCION' ,
@@ -27,19 +27,16 @@
           </span>
         </div>
 
-        <ng-container *ngIf="isEditing && puedeCambiarEstado">
-          <select [(ngModel)]="incidencia.estado" aria-label="Estado" class="border border-indigo-300 ring-2 ring-indigo-100 rounded-xl px-3 py-1.5 text-xs bg-white font-bold text-gray-800 focus:outline-none cursor-pointer">
-            <option *ngFor="let e of estados" [value]="e.valor">{{ e.etiqueta }}</option>
-          </select>
-          <input *ngIf="incidencia.estado !== original.estado" [(ngModel)]="comentarioEstado" aria-label="Comentario del cambio de estado" placeholder="Comentario (opcional)" class="border border-gray-300 rounded-xl px-3 py-1.5 text-xs">
-        </ng-container>
       </div>
       
       <!-- DERECHA: BOTONES DINÁMICOS DE ACCIÓN -->
-      <div class="flex items-center gap-2" *ngIf="!isEditing; else editingButtons">
-        <button *ngIf="puedeEditar || puedeCambiarEstado" (click)="editarIncidencia()" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl flex items-center gap-2 cursor-pointer shadow-sm transition">
+      <div class="flex flex-wrap items-center gap-2" *ngIf="!isEditing; else editingButtons">
+        <button *ngIf="puedeEditar" (click)="editarIncidencia()" class="px-5 py-2.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-bold rounded-xl flex items-center gap-2 cursor-pointer shadow-sm transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
-          {{ puedeEditar ? 'Editar incidencia' : 'Actualizar estado' }}
+          Editar incidencia
+        </button>
+        <button *ngIf="puedeCambiarEstado && siguiente && !confirmandoEstado" (click)="abrirCambioEstado()" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl cursor-pointer shadow-sm transition">
+          Pasar a {{ siguiente.etiqueta }}
         </button>
       </div>
 
@@ -56,6 +53,31 @@
       </ng-template>
 
     </div>
+  </div>
+
+  <!-- RECORRIDO DE ESTADOS -->
+  <div class="mb-6 bg-white p-5 rounded-2xl shadow-sm border border-gray-200 space-y-4">
+    <ol aria-label="Recorrido de estados" class="grid grid-cols-4 gap-2">
+      <li *ngFor="let e of estados; let i = index" [attr.aria-current]="i === paso ? 'step' : null" class="text-xs" [ngClass]="i === paso ? 'font-bold text-gray-900' : i < paso ? 'text-gray-700' : 'text-gray-500'">
+        <span class="block h-1.5 mb-2 rounded-full" [ngClass]="i <= paso ? 'bg-indigo-600' : 'bg-gray-200'"></span>
+        {{ e.etiqueta }}
+      </li>
+    </ol>
+
+    <form *ngIf="confirmandoEstado && siguiente && !isEditing" (ngSubmit)="avanzarEstado()" class="pt-4 border-t border-gray-100 space-y-3">
+      <p class="text-sm text-gray-800">
+        ¿Pasar de <strong>{{ etiquetaEstado(incidencia.estado) }}</strong> a <strong>{{ siguiente.etiqueta }}</strong>? No podrás volver al estado anterior.
+        <span *ngIf="siguiente.valor === 'ATENDIDA'">Los datos y las evidencias ya no se podrán modificar.</span>
+      </p>
+      <div class="flex flex-col sm:flex-row gap-2">
+        <input name="comentario" [(ngModel)]="comentarioEstado" maxlength="300" aria-label="Comentario del cambio de estado" placeholder="Comentario (opcional)" class="flex-1 border border-gray-300 rounded-xl px-3 py-2.5 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+        <button type="submit" [disabled]="guardando" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold rounded-xl cursor-pointer">{{ guardando ? 'Guardando...' : 'Confirmar' }}</button>
+        <button type="button" (click)="confirmandoEstado = false" [disabled]="guardando" class="px-5 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-semibold rounded-xl cursor-pointer">Cancelar</button>
+      </div>
+    </form>
+
+    <p *ngIf="aviso" role="status" class="text-xs font-medium text-emerald-700">{{ aviso }}</p>
+    <p *ngIf="!esEditable" class="text-xs text-gray-600">Esta incidencia ya fue {{ etiquetaEstado(incidencia.estado).toLowerCase() }}: sus datos no se pueden modificar.</p>
   </div>
 
   <!-- GRID PRINCIPAL DE 2 COLUMNAS -->
