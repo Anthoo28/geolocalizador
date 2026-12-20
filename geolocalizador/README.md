@@ -12,7 +12,7 @@ npm run build        # producción, en dist/
 npm test -- --watch=false
 ```
 
-La dirección de la API se define en `src/environments/` y en `src/app/api.service.ts`.
+La dirección de la API se define en `src/environments/`: en desarrollo es el backend local (`http://localhost:3000/api`) y en producción, el de Render. Para trabajar en local hay que iniciar también el backend con `npm run dev` y cargar los datos de prueba con `npm run seed` (ver su README).
 
 ## Estructura (`src/app`)
 
@@ -23,6 +23,6 @@ La dirección de la API se define en `src/environments/` y en `src/app/api.servi
 | `services`, `api.service.ts` | Comunicación con la API y sesión |
 | `guards`, `interceptors` | Control de acceso por sesión y permiso |
 | `models` | Tipos, estados, roles y permisos (deben coincidir con el backend) |
-| `utils` | Fechas |
+| `utils` | Fechas, área de cobertura y reglas de las evidencias |
 
 Los permisos del frontend solo deciden qué se muestra; quien los aplica es el backend.

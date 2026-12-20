@@ -12,3 +12,9 @@ export const aFechaInput = (fecha: Date): string => {
   const dos = (n: number) => String(n).padStart(2, '0');
   return `${fecha.getFullYear()}-${dos(fecha.getMonth() + 1)}-${dos(fecha.getDate())}`;
 };
+
+// Fecha y hora locales en el formato de <input type="datetime-local">
+export const aFechaHoraInput = (fecha: Date): string => {
+  const dos = (n: number) => String(n).padStart(2, '0');
+  return `${aFechaInput(fecha)}T${dos(fecha.getHours())}:${dos(fecha.getMinutes())}`;
+};

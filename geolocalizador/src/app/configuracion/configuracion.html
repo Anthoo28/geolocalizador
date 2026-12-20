@@ -32,6 +32,26 @@
         </button>
       </div>
 
+      <form (ngSubmit)="cambiarPassword()" class="bg-white rounded-lg shadow-sm p-6">
+        <h2 class="text-lg font-semibold text-gray-800">Cambiar contraseña</h2>
+        <p class="mt-1 mb-4 text-sm text-gray-500">Se cerrarán tus sesiones en otros dispositivos.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm text-gray-700">
+          <label>Contraseña actual
+            <input type="password" name="actual" [(ngModel)]="clave.actual" autocomplete="current-password" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2.5 outline-none focus:ring-2 focus:ring-indigo-500">
+          </label>
+          <label>Contraseña nueva
+            <input type="password" name="nueva" [(ngModel)]="clave.nueva" autocomplete="new-password" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2.5 outline-none focus:ring-2 focus:ring-indigo-500">
+          </label>
+          <label>Repite la nueva
+            <input type="password" name="repetida" [(ngModel)]="clave.repetida" autocomplete="new-password" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2.5 outline-none focus:ring-2 focus:ring-indigo-500">
+          </label>
+        </div>
+        @if (aviso(); as a) {
+          <p role="status" class="mt-4 text-sm" [class.text-red-600]="a.error" [class.text-emerald-700]="!a.error">{{ a.texto }}</p>
+        }
+        <button type="submit" [disabled]="guardando()" class="mt-4 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-medium rounded-lg cursor-pointer">{{ guardando() ? 'Guardando...' : 'Cambiar contraseña' }}</button>
+      </form>
+
       @if (accesos().length) {
       <div class="bg-white rounded-lg shadow-sm p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4">Administración</h2>

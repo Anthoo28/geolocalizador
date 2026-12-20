@@ -52,6 +52,16 @@ export class AuthService {
     );
   }
 
+  // El backend cierra las demás sesiones y devuelve un token nuevo para esta
+  cambiarPassword(actual: string, nueva: string): Observable<string> {
+    return this.http
+      .patch<{ mensaje: string; token: string }>(`${this.apiUrl}/password`, { actual, nueva })
+      .pipe(
+        tap((res) => localStorage.setItem('token', res.token)),
+        map((res) => res.mensaje)
+      );
+  }
+
   tienePermiso(permiso: Permiso): boolean {
     return !!this._usuario()?.permisos?.includes(permiso);
   }

@@ -9,6 +9,8 @@ import { enRangoDeFechas } from '../utils/fechas';
 import { AuthService } from '../services/auth';
 import { SidebarComponent } from '../sidebar/sidebar';
 
+const POR_PAGINA = 15;
+
 @Component({
   selector: 'app-incidencia',
   standalone: true,
@@ -40,6 +42,16 @@ export class Incidencia implements OnInit {
   errorCarga: boolean = false;
   filtros = { tipo: '', estado: '', sector: '', desde: '', hasta: '' };
   sectores: { id: string; nombre: string }[] = []; // Zonas presentes en los registros
+
+  pagina = 1;
+
+  get totalPaginas(): number {
+    return Math.max(1, Math.ceil(this.incidenciasFiltradas.length / POR_PAGINA));
+  }
+
+  get incidenciasPagina(): IncidenciaModel[] {
+    return this.incidenciasFiltradas.slice((this.pagina - 1) * POR_PAGINA, this.pagina * POR_PAGINA);
+  }
 
   ngOnInit(): void {
     this.cargarIncidencias();
@@ -83,6 +95,7 @@ export class Incidencia implements OnInit {
   }
 
   filtrar(): void {
+    this.pagina = 1;
     const term = this.searchTerm.toLowerCase().trim();
     const { tipo, estado, sector, desde, hasta } = this.filtros;
 

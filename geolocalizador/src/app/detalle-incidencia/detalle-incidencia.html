@@ -199,6 +199,30 @@
           <label class="text-xs font-bold text-gray-700 block mb-1">Referencia</label>
           <input [(ngModel)]="incidencia.referencia" type="text" class="w-full border border-gray-300 rounded-xl p-2.5 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none">
         </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <label class="text-xs font-bold text-gray-700">Fecha y hora
+            <input type="datetime-local" [(ngModel)]="edicion.fechaHora" class="mt-1 w-full border border-gray-300 rounded-xl p-2 text-xs bg-white font-semibold text-gray-800 focus:ring-2 focus:ring-indigo-500 focus:outline-none cursor-pointer">
+          </label>
+          <label class="text-xs font-bold text-gray-700">Asignado a
+            <select [(ngModel)]="edicion.asignadoA" class="mt-1 w-full border border-gray-300 rounded-xl p-2 text-xs bg-white font-semibold text-gray-800 focus:ring-2 focus:ring-indigo-500 focus:outline-none cursor-pointer">
+              <option value="">Sin asignar</option>
+              <option *ngFor="let o of opcionesResponsable" [value]="o._id">{{ o.nombre }} {{ o.apellido }}</option>
+            </select>
+          </label>
+          <label class="text-xs font-bold text-gray-700">Sector
+            <select [(ngModel)]="edicion.sector" class="mt-1 w-full border border-gray-300 rounded-xl p-2 text-xs bg-white font-semibold text-gray-800 focus:ring-2 focus:ring-indigo-500 focus:outline-none cursor-pointer">
+              <option value="" disabled>Sin sector</option>
+              <option *ngFor="let o of sectores" [value]="o._id">{{ o.nombre }}</option>
+            </select>
+          </label>
+          <label class="text-xs font-bold text-gray-700">Comisaría
+            <select [(ngModel)]="edicion.comisaria" class="mt-1 w-full border border-gray-300 rounded-xl p-2 text-xs bg-white font-semibold text-gray-800 focus:ring-2 focus:ring-indigo-500 focus:outline-none cursor-pointer">
+              <option value="" disabled>Sin comisaría</option>
+              <option *ngFor="let o of comisarias" [value]="o._id">{{ o.nombre }}</option>
+            </select>
+          </label>
+        </div>
       </div>
 
     </div>
@@ -216,6 +240,7 @@
           <span class="text-[10px] text-gray-400 font-mono">Cercado de Ica</span>
         </div>
 
+        <p *ngIf="isEditing && puedeEditar" class="text-xs text-gray-600">Haz clic en el mapa para corregir la ubicación.</p>
         <div id="map-detalle" class="w-full h-56 rounded-xl border border-gray-200 overflow-hidden relative z-0"></div>
       </div>
 
@@ -232,11 +257,19 @@
         </div>
 
         <div class="grid grid-cols-2 gap-3" *ngIf="incidencia?.evidencias?.length > 0; else sinEvidencias">
-          <a *ngFor="let e of evidencias" [href]="e.url" target="_blank" rel="noopener" [title]="e.nombre" class="h-28 bg-gray-100 rounded-xl overflow-hidden border border-gray-200 flex items-center justify-center">
+          <div *ngFor="let e of evidencias">
+          <a [href]="e.url" target="_blank" rel="noopener" [title]="e.nombre" class="h-28 bg-gray-100 rounded-xl overflow-hidden border border-gray-200 flex items-center justify-center">
             <img *ngIf="e.tipo !== 'application/pdf'; else pdf" [src]="e.url" [alt]="e.nombre" class="w-full h-full object-cover">
             <ng-template #pdf><span class="p-3 text-xs font-medium text-indigo-700 break-all text-center">PDF: {{ e.nombre }}</span></ng-template>
           </a>
+          <button *ngIf="isEditing && puedeEditar" type="button" (click)="quitarEvidencia(e.archivo, e.nombre)" [disabled]="subiendo" class="mt-1 text-xs font-medium text-red-600 disabled:opacity-60 cursor-pointer">Quitar</button>
+          </div>
         </div>
+
+        <label *ngIf="isEditing && puedeEditar && (incidencia.evidencias?.length || 0) < maximoEvidencias" class="block text-xs text-gray-600">
+          {{ subiendo ? 'Guardando...' : 'Agregar JPG, PNG, WEBP o PDF (máximo 5 MB). Se guarda al momento.' }}
+          <input #nuevas id="nuevas-evidencias" type="file" multiple [accept]="tiposEvidencia" [disabled]="subiendo" (change)="agregarEvidencias(nuevas)" class="mt-1 block max-w-full">
+        </label>
 
         <ng-template #sinEvidencias>
           <div class="p-6 bg-gray-50/70 border border-dashed border-gray-200 rounded-xl text-center">

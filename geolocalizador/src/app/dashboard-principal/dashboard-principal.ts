@@ -1,6 +1,7 @@
 import { Component, inject, ChangeDetectorRef, afterNextRender } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { SidebarComponent } from '../sidebar/sidebar';
+import { Subscription } from 'rxjs';
 import { timeout } from 'rxjs/operators';
 import { DashboardService, DashboardMetricasResponse } from '../services/dashboard';
 import Chart from 'chart.js/auto';
@@ -72,12 +73,15 @@ export class DashboardPrincipalComponent {
     }
   }
 
+  private consulta?: Subscription;
+
   cargarMetricas(): void {
+    this.consulta?.unsubscribe(); // Una respuesta anterior no debe reemplazar a la del último filtro
     this.isLoading = true;
     this.cdr.detectChanges();
 
     const filtros = Object.fromEntries(Object.entries(this.filtros).filter(([, valor]) => valor));
-    this.dashboardService.getMetricas(filtros).pipe(
+    this.consulta = this.dashboardService.getMetricas(filtros).pipe(
       timeout(12000)
     ).subscribe({
       next: (data) => {

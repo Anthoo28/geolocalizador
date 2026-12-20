@@ -1,0 +1,3 @@
+[submodule "geolocalizador_backend"]
+	path = geolocalizador_backend
+	url = https://github.com/Anthoo28/geolocalizador_backend.git

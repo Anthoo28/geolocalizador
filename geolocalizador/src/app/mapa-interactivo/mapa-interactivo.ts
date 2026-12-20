@@ -59,6 +59,7 @@ export class MapaInteractivoComponent implements OnInit, AfterViewInit {
       
       // Cargar dinámicamente el plugin leaflet.heat para el mapa de calor
       await import('leaflet.heat');
+      await import('leaflet.markercluster');
 
       setTimeout(() => {
         this.initMap();
@@ -124,7 +125,7 @@ export class MapaInteractivoComponent implements OnInit, AfterViewInit {
       interactive: false
     }).addTo(this.map);
 
-    this.markersLayer = this.L.layerGroup().addTo(this.map);
+    this.markersLayer = this.L.markerClusterGroup({ maxClusterRadius: 40, showCoverageOnHover: false }).addTo(this.map);
 
     // La capa de calor conserva su representación al cambiar el zoom (CU-08, A3)
     this.map.on('zoomend', () => {
@@ -191,25 +192,13 @@ export class MapaInteractivoComponent implements OnInit, AfterViewInit {
 
   private pintarMarcadores(): void {
     if (!this.markersLayer) return;
-    const coordenadasVistas = new Map<string, number>();
 
     this.incidenciasFiltradas.forEach(inc => {
       const item = inc as any;
 
       if (item.ubicacion && item.ubicacion.coordinates && item.ubicacion.coordinates.length >= 2) {
-        let lng = item.ubicacion.coordinates[0]; 
-        let lat = item.ubicacion.coordinates[1]; 
-
-        const claveCoord = `${lat.toFixed(5)},${lng.toFixed(5)}`;
-
-        if (coordenadasVistas.has(claveCoord)) {
-          const veces = coordenadasVistas.get(claveCoord)!;
-          coordenadasVistas.set(claveCoord, veces + 1);
-          lat += veces * 0.00018;
-          lng += veces * 0.00018;
-        } else {
-          coordenadasVistas.set(claveCoord, 1);
-        }
+        const lng = item.ubicacion.coordinates[0]; 
+        const lat = item.ubicacion.coordinates[1]; 
 
         const colorHex = ESTADOS.find((e) => e.valor === item.estado)?.color ?? '#64748b';
 

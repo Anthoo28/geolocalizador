@@ -106,7 +106,7 @@
             </tr>
 
             <!-- Filas con datos reales -->
-            <tr *ngFor="let inc of incidenciasFiltradas" class="hover:bg-gray-50 transition">
+            <tr *ngFor="let inc of incidenciasPagina" class="hover:bg-gray-50 transition">
 
               <td class="px-6 py-4 text-gray-700 font-medium">
                 {{ inc.codigo }}
@@ -145,6 +145,12 @@
 
         </table>
       </div>
+
+      <nav *ngIf="totalPaginas > 1" aria-label="Páginas" class="mt-4 flex items-center justify-end gap-3 text-sm text-gray-700">
+        <button type="button" (click)="pagina = pagina - 1" [disabled]="pagina === 1" class="px-4 py-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 cursor-pointer">Anterior</button>
+        <span>Página {{ pagina }} de {{ totalPaginas }}</span>
+        <button type="button" (click)="pagina = pagina + 1" [disabled]="pagina === totalPaginas" class="px-4 py-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 cursor-pointer">Siguiente</button>
+      </nav>
 
     </section>
 
