@@ -10,6 +10,7 @@ import { MAXIMO_EVIDENCIAS, TIPOS_EVIDENCIA, errorDeEvidencias } from '../utils/
 import { aFechaHoraInput } from '../utils/fechas';
 import { ESTADOS, esEditable, etiquetaEstado, siguienteEstado } from '../models/estado';
 import { TIPOS_DELITO, etiquetaTipo } from '../models/tipo-delito';
+import { AvisosService } from '../services/avisos';
 import { AuthService } from '../services/auth';
 
 @Component({
@@ -30,6 +31,7 @@ export class DetalleIncidenciaComponent {
   readonly etiquetaTipo = etiquetaTipo;
   readonly etiquetaEstado = etiquetaEstado;
   private authService = inject(AuthService);
+  private avisos = inject(AvisosService);
 
   // Archivos ya descargados, listos para mostrar
   evidencias: { archivo: string; nombre: string; tipo: string; url: string }[] = [];
@@ -45,7 +47,6 @@ export class DetalleIncidenciaComponent {
   private ubicacionNueva: { latitud: number; longitud: number } | null = null;
   comentarioEstado = '';
   confirmandoEstado = false; // Panel para confirmar el paso al siguiente estado
-  aviso = '';
   guardando = false;
   original: any = null;
 
@@ -146,7 +147,7 @@ export class DetalleIncidenciaComponent {
 
     const error = errorDeEvidencias(archivos, this.incidencia.evidencias?.length ?? 0);
     if (error) {
-      alert(error);
+      this.avisos.error(error);
       return;
     }
 
@@ -155,6 +156,7 @@ export class DetalleIncidenciaComponent {
       next: (res) => {
         this.subiendo = false;
         this.actualizarEvidencias(res.data);
+        this.avisos.exito(res.mensaje);
         this.cargarEvidencias();
         this.cdr.detectChanges();
       },
@@ -162,13 +164,20 @@ export class DetalleIncidenciaComponent {
     });
   }
 
-  quitarEvidencia(archivo: string, nombre: string): void {
-    if (this.subiendo || !confirm(`¿Eliminar la evidencia "${nombre}"? Esta acción no se puede deshacer.`)) return;
+  async quitarEvidencia(archivo: string, nombre: string): Promise<void> {
+    if (this.subiendo) return;
+    const aceptado = await this.avisos.confirmar({
+      titulo: 'Eliminar evidencia',
+      texto: `Se eliminará "${nombre}". Esta acción no se puede deshacer.`,
+      accion: 'Eliminar',
+    });
+    if (!aceptado) return;
 
     this.subiendo = true;
     this.apiService.quitarEvidencia(this.incidencia._id, archivo).subscribe({
-      next: () => {
+      next: (res) => {
         this.subiendo = false;
+        this.avisos.exito(res.mensaje);
         this.actualizarEvidencias(this.incidencia.evidencias.filter((e: any) => e.archivo !== archivo));
         this.evidencias.filter((e) => e.archivo === archivo).forEach((e) => URL.revokeObjectURL(e.url));
         this.evidencias = this.evidencias.filter((e) => e.archivo !== archivo);
@@ -182,7 +191,7 @@ export class DetalleIncidenciaComponent {
     this.guardando = false;
     this.subiendo = false;
     this.cdr.detectChanges();
-    alert(err.error?.mensaje || 'No se pudo completar la operación. Inténtalo nuevamente.');
+    this.avisos.errorDe(err);
   }
 
   private cargarOpciones(): void {
@@ -223,7 +232,6 @@ export class DetalleIncidenciaComponent {
     } else {
       this.original = structuredClone(this.incidencia);
       this.confirmandoEstado = false;
-      this.aviso = '';
       this.ubicacionNueva = null;
       this.edicion = {
         fechaHora: aFechaHoraInput(new Date(this.incidencia.fechaHora)),
@@ -237,7 +245,6 @@ export class DetalleIncidenciaComponent {
   }
 
   abrirCambioEstado(): void {
-    this.aviso = '';
     this.comentarioEstado = '';
     this.confirmandoEstado = true;
   }
@@ -258,7 +265,7 @@ export class DetalleIncidenciaComponent {
     this.isEditing = false;
     this.confirmandoEstado = false;
     this.incidencia = res.data;
-    this.aviso = res.mensaje;
+    this.avisos.exito(res.mensaje);
     this.cdr.detectChanges();
   }
 
@@ -268,7 +275,7 @@ export class DetalleIncidenciaComponent {
     const id = this.incidenciaId;
     const { titulo, tipoDelito, descripcion, prioridad, direccion, referencia } = this.incidencia;
     if (!titulo?.trim() || !descripcion?.trim()) {
-      alert('El título y la descripción son obligatorios.');
+      this.avisos.error('El título y la descripción son obligatorios.');
       return;
     }
 
@@ -276,7 +283,7 @@ export class DetalleIncidenciaComponent {
     const cambiaFecha = this.edicion.fechaHora !== aFechaHoraInput(new Date(this.original.fechaHora));
     if (cambiaFecha) {
       if (!this.edicion.fechaHora || new Date(this.edicion.fechaHora) > new Date()) {
-        alert('La fecha y hora del incidente son obligatorias y no pueden ser futuras.');
+        this.avisos.error('La fecha y hora del incidente son obligatorias y no pueden ser futuras.');
         return;
       }
     }
@@ -335,7 +342,7 @@ export class DetalleIncidenciaComponent {
       this.map.on('click', ({ latlng }: any) => {
         if (!this.isEditing || !this.puedeEditar) return;
         if (!dentroDelCercado(latlng.lat, latlng.lng)) {
-          alert('La ubicación debe estar dentro del Cercado de Ica.');
+          this.avisos.error('La ubicación debe estar dentro del Cercado de Ica.');
           return;
         }
         this.ubicacionNueva = { latitud: latlng.lat, longitud: latlng.lng };

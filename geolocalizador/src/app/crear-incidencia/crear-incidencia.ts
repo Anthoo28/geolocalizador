@@ -1,4 +1,4 @@
-import { Component, NgZone, ChangeDetectorRef, afterNextRender, Inject, PLATFORM_ID } from '@angular/core';
+import { Component, NgZone, ChangeDetectorRef, afterNextRender, Inject, PLATFORM_ID, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, Router } from '@angular/router';
@@ -7,6 +7,7 @@ import { ApiService } from '../api.service';
 import { TIPOS_DELITO } from '../models/tipo-delito';
 import { CENTRO_ICA, RADIO_KM, dentroDelCercado } from '../utils/cobertura';
 import { TIPOS_EVIDENCIA, errorDeEvidencias } from '../utils/evidencias';
+import { AvisosService } from '../services/avisos';
 import { HeaderComponent } from '../components/header/header';
 
 
@@ -43,10 +44,7 @@ export class NuevaIncidenciaComponent {
   sectores: any[] = [];
   comisarias: any[] = [];
 
-  // Variables para el control del Toast / Popup flotante elegante
-  toastMessage = '';
-  toastType: 'success' | 'error' = 'error';
-  private toastTimeout: any;
+  private avisos = inject(AvisosService);
 
   private map: any;
   private marker: any;
@@ -74,22 +72,6 @@ export class NuevaIncidenciaComponent {
     const hora = String(ahora.getHours()).padStart(2, '0');
     const minutos = String(ahora.getMinutes()).padStart(2, '0');
     return `${anio}-${mes}-${dia}T${hora}:${minutos}`;
-  }
-
-  showToast(message: string, type: 'success' | 'error' = 'error', duration: number = 4000): void {
-    this.zone.run(() => {
-      this.toastMessage = message;
-      this.toastType = type;
-
-      if (this.toastTimeout) clearTimeout(this.toastTimeout);
-
-      this.toastTimeout = setTimeout(() => {
-        this.toastMessage = '';
-        this.cdr.detectChanges();
-      }, duration);
-
-      this.cdr.detectChanges();
-    });
   }
 
   cargarCatalogos(): void {
@@ -191,7 +173,7 @@ export class NuevaIncidenciaComponent {
         if (dentroDelCercado(event.latlng.lat, event.latlng.lng)) {
           this.fijarUbicacion(event.latlng.lat, event.latlng.lng);
         } else {
-          this.showToast('Ubicación fuera del área de cobertura. Seleccione un punto dentro del círculo.', 'error');
+          this.avisos.error('Ubicación fuera del área de cobertura. Seleccione un punto dentro del círculo.');
         }
       });
 
@@ -208,7 +190,7 @@ export class NuevaIncidenciaComponent {
         if (dentroDelCercado(posicion.lat, posicion.lng)) {
           this.actualizarCoordenadas(posicion.lat, posicion.lng);
         } else {
-          this.showToast('Solo se pueden registrar incidencias dentro del Cercado de Ica.', 'error');
+          this.avisos.error('Solo se pueden registrar incidencias dentro del Cercado de Ica.');
           this.marker.setLatLng([this.incidencia.latitud, this.incidencia.longitud]);
         }
       });
@@ -246,10 +228,10 @@ export class NuevaIncidenciaComponent {
               }
               this.incidencia.direccion = data[0].display_name;
             } else {
-              this.showToast('La dirección encontrada está fuera de la jurisdicción permitida (Cercado de Ica).', 'error');
+              this.avisos.error('La dirección encontrada está fuera de la jurisdicción permitida (Cercado de Ica).');
             }
           } else {
-            this.showToast('No se encontró la dirección especificada.', 'error');
+            this.avisos.error('No se encontró la dirección especificada.');
           }
           this.cdr.detectChanges();
         });
@@ -265,7 +247,7 @@ export class NuevaIncidenciaComponent {
 
     const error = errorDeEvidencias(archivos, this.evidencias.length);
     if (error) {
-      this.showToast(error, 'error');
+      this.avisos.error(error);
       return;
     }
     this.evidencias.push(...archivos);
@@ -296,7 +278,7 @@ export class NuevaIncidenciaComponent {
 
     const error = this.errorDeValidacion();
     if (error) {
-      this.showToast(error, 'error');
+      this.avisos.error(error);
       return;
     }
 
@@ -309,13 +291,14 @@ export class NuevaIncidenciaComponent {
     this.guardando = true;
     this.apiService.registrarIncidencia(datos).subscribe({
       next: () => {
-        this.showToast('¡Incidencia registrada correctamente!', 'success', 2000);
-        setTimeout(() => this.router.navigate(['/incidencias']), 1200);
+        this.avisos.exito('Incidencia registrada correctamente');
+        this.router.navigate(['/incidencias']);
       },
       error: (err: any) => {
         // Los datos ingresados se conservan para poder reintentar
         this.guardando = false;
-        this.showToast(err.error?.mensaje || 'No se pudo registrar la incidencia. Tus datos se conservan; inténtalo nuevamente.', 'error');
+        this.avisos.errorDe(err, 'No se pudo registrar la incidencia. Tus datos se conservan; inténtalo nuevamente.');
+        this.cdr.detectChanges();
       }
     });
   }

@@ -5,6 +5,7 @@ import { ApiService } from '../api.service';
 import { PERMISOS_CONFIGURABLES, Permiso } from '../models/permiso';
 import { ETIQUETAS_ROL, Rol } from '../models/rol';
 import { AuthService } from '../services/auth';
+import { AvisosService } from '../services/avisos';
 import { SidebarComponent } from '../sidebar/sidebar';
 
 export interface UsuarioSistema {
@@ -25,6 +26,7 @@ export interface UsuarioSistema {
 export class UsuariosComponent {
   private apiService = inject(ApiService);
   private authService = inject(AuthService);
+  private avisos = inject(AvisosService);
   private fb = inject(FormBuilder);
 
   readonly etiquetasRol = ETIQUETAS_ROL;
@@ -37,7 +39,6 @@ export class UsuariosComponent {
   readonly usuarios = signal<UsuarioSistema[]>([]);
   readonly cargando = signal(true);
   readonly errorCarga = signal('');
-  readonly aviso = signal<{ texto: string; error: boolean } | null>(null);
 
   readonly busqueda = signal('');
   readonly filtroRol = signal('');
@@ -97,8 +98,7 @@ export class UsuariosComponent {
           Object.fromEntries(roles.map((r) => [r.nombre, r.permisos])) as Record<Rol, Permiso[]>,
         );
       },
-      error: (err) =>
-        this.aviso.set({ texto: this.mensajeDe(err, 'No se pudieron cargar los permisos.'), error: true }),
+      error: (err) => this.avisos.errorDe(err, 'No se pudieron cargar los permisos.'),
     });
   }
 
@@ -120,13 +120,13 @@ export class UsuariosComponent {
     this.apiService.actualizarPermisos(rol, permisos).subscribe({
       next: (res) => {
         this.guardando.set(false);
-        this.aviso.set({ texto: `${ETIQUETAS_ROL[rol]}: ${res.mensaje}`, error: false });
+        this.avisos.exito(`${ETIQUETAS_ROL[rol]}: ${res.mensaje}`);
         // Si cambió su propio rol, el menú se actualiza en el momento
         if (rol === this.authService.usuario()?.rol) this.authService.refrescarPerfil().subscribe();
       },
       error: (err) => {
         this.guardando.set(false);
-        this.aviso.set({ texto: this.mensajeDe(err, 'No se pudieron guardar los permisos.'), error: true });
+        this.avisos.errorDe(err, 'No se pudieron guardar los permisos.');
       },
     });
   }
@@ -178,7 +178,7 @@ export class UsuariosComponent {
       next: (res) => {
         this.guardando.set(false);
         this.enFormulario.set(null);
-        this.aviso.set({ texto: res.mensaje, error: false });
+        this.avisos.exito(res.mensaje);
         this.cargar();
       },
       error: (err) => {
@@ -194,16 +194,19 @@ export class UsuariosComponent {
     this.apiService.cambiarEstadoUsuario(u._id, !u.estado).subscribe({
       next: (res) => {
         this.usuarios.update((lista) => lista.map((x) => (x._id === u._id ? res.data : x)));
-        this.finalizarCambio(res.mensaje, false);
+        this.cerrarConfirmacion();
+        this.avisos.exito(res.mensaje);
       },
-      error: (err) => this.finalizarCambio(this.mensajeDe(err, 'No se pudo cambiar el estado.'), true),
+      error: (err) => {
+        this.cerrarConfirmacion();
+        this.avisos.errorDe(err, 'No se pudo cambiar el estado.');
+      },
     });
   }
 
-  private finalizarCambio(texto: string, error: boolean): void {
+  private cerrarConfirmacion(): void {
     this.guardando.set(false);
     this.porConfirmar.set(null);
-    this.aviso.set({ texto, error });
   }
 
   private mensajeDe(err: HttpErrorResponse, porDefecto: string): string {

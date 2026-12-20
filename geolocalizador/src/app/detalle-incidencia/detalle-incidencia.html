@@ -76,7 +76,6 @@
       </div>
     </form>
 
-    <p *ngIf="aviso" role="status" class="text-xs font-medium text-emerald-700">{{ aviso }}</p>
     <p *ngIf="!esEditable" class="text-xs text-gray-600">Esta incidencia ya fue {{ etiquetaEstado(incidencia.estado).toLowerCase() }}: sus datos no se pueden modificar.</p>
   </div>
 

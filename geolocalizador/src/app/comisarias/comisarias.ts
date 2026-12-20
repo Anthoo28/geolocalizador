@@ -5,6 +5,7 @@ import { ApiService } from '../api.service';
 import { SidebarComponent } from '../sidebar/sidebar';
 import { Comisaria, Sector } from '../models/catalogo';
 import { AuthService } from '../services/auth';
+import { AvisosService } from '../services/avisos';
 
 @Component({
   selector: 'app-comisarias',
@@ -14,6 +15,7 @@ import { AuthService } from '../services/auth';
 export class ComisariasComponent {
   private apiService = inject(ApiService);
   private authService = inject(AuthService);
+  private avisos = inject(AvisosService);
 
   readonly comisarias = signal<Comisaria[]>([]);
   readonly sectores = signal<Sector[]>([]);
@@ -34,14 +36,12 @@ export class ComisariasComponent {
   // Formulario abierto: sin id crea, con id edita
   readonly edicion = signal<{ id?: string; nombre: string; sector: string } | null>(null);
   readonly guardando = signal(false);
-  readonly aviso = signal<{ texto: string; error: boolean } | null>(null);
 
   get puedeGestionar(): boolean {
     return this.authService.tienePermiso('usuarios.gestionar');
   }
 
   abrir(datos: { id?: string; nombre: string; sector: string } = { nombre: '', sector: '' }): void {
-    this.aviso.set(null);
     this.edicion.set({ ...datos });
   }
 
@@ -53,24 +53,28 @@ export class ComisariasComponent {
     this.ejecutar(this.apiService.guardarComisaria(datos, id));
   }
 
-  eliminar(id: string, nombre: string): void {
-    if (this.guardando() || !confirm(`¿Eliminar "${nombre}"? Esta acción no se puede deshacer.`)) return;
-    this.ejecutar(this.apiService.eliminarComisaria(id));
+  async eliminar(id: string, nombre: string): Promise<void> {
+    if (this.guardando()) return;
+    const aceptado = await this.avisos.confirmar({
+      titulo: 'Eliminar comisaría',
+      texto: `Se eliminará "${nombre}". Esta acción no se puede deshacer.`,
+      accion: 'Eliminar',
+    });
+    if (aceptado) this.ejecutar(this.apiService.eliminarComisaria(id));
   }
 
   private ejecutar(peticion: Observable<any>): void {
     this.guardando.set(true);
-    this.aviso.set(null);
     peticion.subscribe({
       next: (res) => {
         this.guardando.set(false);
         this.edicion.set(null);
-        this.aviso.set({ texto: res.mensaje, error: false });
+        this.avisos.exito(res.mensaje);
         this.cargar();
       },
       error: (err) => {
         this.guardando.set(false);
-        this.aviso.set({ texto: err.error?.mensaje || 'No se pudo completar la operación.', error: true });
+        this.avisos.errorDe(err);
       },
     });
   }

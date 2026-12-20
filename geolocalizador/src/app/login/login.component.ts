@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../services/auth';
+import { AvisosService } from '../services/avisos';
 
 @Component({
   selector: 'app-login',
@@ -20,9 +21,7 @@ export class LoginComponent {
   showPassword = false;
   isLoading = false;
   
-  toastMessage = '';
-  toastType: 'success' | 'error' = 'error';
-  private toastTimeout: any;
+  private avisos = inject(AvisosService);
 
   loginForm = this.fb.group({
     email: ['', [Validators.required, Validators.email]],
@@ -33,20 +32,6 @@ export class LoginComponent {
     this.showPassword = !this.showPassword;
   }
 
-  showToast(message: string, type: 'success' | 'error' = 'error', duration: number = 3000): void {
-    this.toastMessage = message;
-    this.toastType = type;
-
-    if (this.toastTimeout) clearTimeout(this.toastTimeout);
-
-    this.toastTimeout = setTimeout(() => {
-      this.toastMessage = '';
-      this.cd.detectChanges(); // Refrescar al ocultar
-    }, duration);
-
-    this.cd.detectChanges(); // <--- 3. Forzar refresco visual inmediato al mostrar el toast
-  }
-
   onLogin(): void {
     if (this.loginForm.invalid) {
       this.loginForm.markAllAsTouched();
@@ -54,7 +39,7 @@ export class LoginComponent {
     }
 
     this.isLoading = true;
-    this.toastMessage = '';
+    this.avisos.cerrar();
 
     const credentials = {
       email: this.loginForm.value.email!,
@@ -64,18 +49,14 @@ export class LoginComponent {
     this.authService.login(credentials).subscribe({
       next: (res: any) => {
         this.isLoading = false;
-        const mensajeExito = res?.mensaje || res?.msg || '¡Inicio de sesión exitoso!';
-        this.showToast(mensajeExito, 'success', 2000);
-
-        setTimeout(() => {
-          this.router.navigate([this.authService.rutaInicial()]);
-        }, 1200);
+        this.avisos.exito(res.mensaje);
+        this.router.navigate([this.authService.rutaInicial()]);
       },
       error: (err) => {
         this.isLoading = false; // <--- Desactiva el "Iniciando sesión..." al instante
         // Sin respuesta o error del servidor: no es un problema de credenciales
-        const mensajeError = err.error?.mensaje || 'El servicio no está disponible. Inténtalo nuevamente en unos minutos.';
-        this.showToast(mensajeError, 'error', 4000);
+        this.avisos.errorDe(err, 'El servicio no está disponible. Inténtalo nuevamente en unos minutos.');
+        this.cd.detectChanges();
       }
     });
   }

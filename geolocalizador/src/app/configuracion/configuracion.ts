@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Permiso } from '../models/permiso';
 import { AuthService } from '../services/auth';
+import { AvisosService } from '../services/avisos';
 import { SidebarComponent } from '../sidebar/sidebar';
 
 @Component({
@@ -12,6 +13,7 @@ import { SidebarComponent } from '../sidebar/sidebar';
 })
 export class ConfiguracionComponent {
   private authService = inject(AuthService);
+  private avisos = inject(AvisosService);
   private router = inject(Router);
 
   readonly usuario = this.authService.usuario;
@@ -25,7 +27,6 @@ export class ConfiguracionComponent {
 
   clave = { actual: '', nueva: '', repetida: '' };
   readonly guardando = signal(false);
-  readonly aviso = signal<{ texto: string; error: boolean } | null>(null);
 
   cambiarPassword(): void {
     if (this.guardando()) return;
@@ -40,21 +41,20 @@ export class ConfiguracionComponent {
             ? 'Las contraseñas nuevas no coinciden.'
             : '';
     if (error) {
-      this.aviso.set({ texto: error, error: true });
+      this.avisos.error(error);
       return;
     }
 
     this.guardando.set(true);
-    this.aviso.set(null);
     this.authService.cambiarPassword(actual, nueva).subscribe({
       next: (texto) => {
         this.clave = { actual: '', nueva: '', repetida: '' };
         this.guardando.set(false);
-        this.aviso.set({ texto, error: false });
+        this.avisos.exito(texto);
       },
       error: (err) => {
         this.guardando.set(false);
-        this.aviso.set({ texto: err.error?.mensaje || 'No se pudo cambiar la contraseña.', error: true });
+        this.avisos.errorDe(err, 'No se pudo cambiar la contraseña.');
       },
     });
   }

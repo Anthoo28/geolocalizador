@@ -1,0 +1,37 @@
+@if (avisos.aviso(); as a) {
+  <div
+    [attr.role]="a.error ? 'alert' : 'status'"
+    [class]="a.error ? 'border-red-500 text-red-800 bg-red-50' : 'border-emerald-500 text-emerald-800 bg-emerald-50'"
+    class="fixed top-5 right-5 left-5 sm:left-auto sm:w-96 z-[99999] flex items-center gap-3 p-4 rounded-xl shadow-2xl border-l-4">
+    <span [class]="a.error ? 'text-red-600 bg-red-200' : 'text-emerald-600 bg-emerald-200'" class="inline-flex items-center justify-center shrink-0 w-8 h-8 rounded-lg" aria-hidden="true">
+      <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+        @if (a.error) {
+          <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd"/>
+        } @else {
+          <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+        }
+      </svg>
+    </span>
+    <p class="flex-1 min-w-0 text-sm font-medium break-words">{{ a.texto }}</p>
+    <button type="button" (click)="avisos.cerrar()" aria-label="Cerrar aviso" class="shrink-0 inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:text-gray-900 cursor-pointer">
+      <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
+        <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"/>
+      </svg>
+    </button>
+  </div>
+}
+
+@if (avisos.confirmacion(); as c) {
+  <dialog
+    #dialogo
+    (cancel)="$event.preventDefault(); avisos.resolver(false)"
+    aria-labelledby="titulo-confirmacion"
+    class="m-auto w-[calc(100%-2rem)] max-w-md p-6 bg-white rounded-xl shadow-2xl backdrop:bg-black/50">
+    <h2 id="titulo-confirmacion" class="text-lg font-semibold text-gray-800">{{ c.titulo }}</h2>
+    <p class="mt-2 text-sm text-gray-600 break-words">{{ c.texto }}</p>
+    <div class="mt-6 flex justify-end gap-3">
+      <button type="button" (click)="avisos.resolver(false)" class="px-4 py-2 border border-gray-300 hover:bg-gray-50 text-sm font-medium text-gray-700 rounded-lg cursor-pointer">Cancelar</button>
+      <button type="button" (click)="avisos.resolver(true)" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg cursor-pointer">{{ c.accion }}</button>
+    </div>
+  </dialog>
+}
